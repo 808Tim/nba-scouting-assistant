@@ -1,0 +1,41 @@
+contract_id,player_id,name,team,sign_season,years,first_year_salary,total_value,share,experience,type,ongoing,source,verdict_ok,comment
+201627_2014,201627,Anthony Morrow,OKC,2014,3,3200000,10032000,0.05074129866011258,7.0,regular,False,inferred:deocheng_hist,1.0,"3yr/$10M with OKC, July 2014"
+201149_2014,201149,Joakim Noah,CHI,2014,2,12700000,26100000,0.20137952905732182,8.0,regular,False,inferred:deocheng_hist,0.0,not new: year 4 of the 2011 5yr/$60M extension (data shows +14% jump)
+2555_2015,2555,Nick Collison,OKC,2015,2,3750000,7500000,0.05357142857142857,12.0,regular,False,inferred:deocheng_hist,1.0,2yr/$7.5M extension
+203518_2016,203518,Alex Abrines,OKC,2016,3,5994764,17175000,0.06367721445035744,1.0,regular,False,inferred:deocheng_hist,1.0,"3yr/$18.1M declining, July 2016"
+203459_2016,203459,Allen Crabbe,POR,2016,4,18500000,74832500,0.1965095652358646,4.0,regular,False,inferred:deocheng_hist,1.0,4yr/$75M BKN offer sheet matched by POR
+2037_2016,2037,Jamal Crawford,LAC,2016,1,13253012,13253012,0.14077533114517277,17.0,regular,False,inferred:deocheng_hist,1.0,3yr/$42M re-sign; years=1 because traded and waived in 2017
+203490_2017,203490,Otto Porter,WAS,2017,4,24773250,106524975,0.25,5.0,max,False,inferred:koki25ando,1.0,4yr/$106.5M max offer sheet matched by WAS
+202703_2017,202703,Nikola Mirotic,NOP,2017,2,12500000,25000000,0.1261441272340125,4.0,regular,False,inferred:koki25ando,1.0,2yr/$25M signed with CHI (team column = NOP after trade)
+203484_2017,203484,Kentavious Caldwell-Pope,LAL,2017,1,17745894,17745894,0.1790832248493839,5.0,regular,False,inferred:koki25ando,1.0,1yr/$17.7M with LAL
+203944_2018,203944,Julius Randle,NOP,2018,1,8641000,8641000,0.08482462770813495,5.0,regular,False,inferred:jacksonparker04,1.0,"2yr with player option, opted out after year 1"
+202357_2018,202357,Nemanja Bjelica,SAC,2018,2,6500000,13325000,0.0638074389657305,4.0,regular,False,inferred:jacksonparker04,1.0,3yr/$20.5M; data shows 2 years
+203210_2019,203210,JaMychal Green,LAC,2019,1,4767000,4767000,0.0436778449697636,6.0,regular,False,inferred:jacksonparker04,1.0,"2yr with player option, opted out after year 1"
+203087_2019,203087,Jeremy Lamb,IND,2019,3,10500000,31500000,0.09620670698185817,8.0,regular,False,inferred:jacksonparker04,1.0,3yr/$31.5M
+1626153_2019,1626153,Delon Wright,DAL,2019,3,9473684,27000000,0.08680304196444934,5.0,regular,False,inferred:jacksonparker04,1.0,3yr sign-and-trade to DAL
+203107_2019,203107,Tomáš Satoranský,CHI,2019,3,10000000,30000000,0.0916254352208173,4.0,regular,False,inferred:jacksonparker04,1.0,3yr/$30M sign-and-trade to CHI
+203504_2020,203504,Trey Burke,DAL,2020,2,3000000,6150000,0.02748763056624519,8.0,regular,False,inferred:jacksonparker04,1.0,3yr/$9.4M with DAL; data shows 2 years
+202083_2020,202083,Wesley Matthews,LAL,2020,1,3623000,3623000,0.03319589518050211,12.0,regular,False,inferred:jacksonparker04,1.0,1yr taxpayer MLE with LAL
+203516_2020,203516,James Ennis III,ORL,2020,1,3300000,3300000,0.030236393622869707,7.0,regular,False,inferred:jacksonparker04,1.0,1yr with ORL
+200765_2020,200765,Rajon Rondo,2TM,2020,1,7500000,7500000,0.06871907641561298,15.0,regular,False,inferred:jacksonparker04,1.0,2yr/$15M with ATL (team 2TM after trade); waived after year 1
+1629020_2021,1629020,Jarred Vanderbilt,MIN,2021,3,4050000,13122000,0.03602754105360542,4.0,regular,False,inferred:jacksonparker04,1.0,3yr/$13.2M with MIN
+203497_2021,203497,Rudy Gobert,UTA,2021,4,35344828,158344829,0.31441660291422774,9.0,max,False,inferred:jacksonparker04,1.0,"5yr/$205M supermax from 2021-22; replaced by a new extension in 2025, so 4 years realized"
+203920_2021,203920,Khem Birch,TOR,2021,2,6350000,13017500,0.05648762609639369,5.0,regular,False,inferred:jacksonparker04,1.0,"3yr/$20M; traded and waived, data shows 2 years"
+201959_2021,201959,Taj Gibson,NYK,2021,1,4910000,4910000,0.04367783372177843,13.0,regular,False,inferred:jacksonparker04,1.0,"user-checked on B-Ref: 2021-22 NYK $4,910,000, then WAS minimum"
+203991_2021,203991,Clint Capela,ATL,2021,2,18603448,37310344,0.16549049050829967,8.0,regular,False,inferred:jacksonparker04,0.0,"not new: 2018 5yr/$90M deal continues (data shows +16% jump, likely bonuses)"
+1628396_2022,1628396,Tony Bradley,CHI,2022,1,2036318,2036318,0.01646773684848975,6.0,regular,False,inferred:jacksonparker04,0.0,2yr minimum deal; FIXED: now type=minimum
+1629057_2022,1629057,Robert Williams,BOS,2022,4,10937502,48223215,0.08845175690429016,5.0,regular,True,inferred:jacksonparker04,1.0,4yr/$48M extension from 2022-23
+1629014_2022,1629014,Anfernee Simons,POR,2022,4,22321429,100000000,0.18051376005822653,5.0,regular,True,inferred:jacksonparker04,1.0,4yr/$100M
+1628426_2023,1628426,Sasha Vezenkov,SAC,2023,1,6341464,6341464,0.046621212900949116,1.0,regular,False,inferred:jacksonparker04,1.0,3yr/$20M; traded and waived after 1 year
+1629680_2023,1629680,Matisse Thybulle,POR,2023,3,10500000,33075160,0.0771939626969365,5.0,regular,True,inferred:jacksonparker04,1.0,3yr/$33M offer sheet matched by POR
+204060_2023,204060,Joe Ingles,ORL,2023,1,11000000,11000000,0.08086986568250491,10.0,regular,False,inferred:jacksonparker04,1.0,"2yr/$22M, year 2 team option declined"
+1629631_2023,1629631,De'Andre Hunter,ATL,2023,4,20089286,90000000,0.14769253277067512,5.0,regular,True,inferred:jacksonparker04,1.0,4yr/$90M extension from 2023-24
+1629673_2023,1629673,Jordan Poole,WAS,2023,4,27955357,123500000,0.2055223605178612,5.0,regular,True,inferred:jacksonparker04,1.0,"4yr/$128M extension from 2023-24, signed with GSW (team column = WAS)"
+203501_2024,203501,Tim Hardaway Jr.,DET,2024,1,16193183,16193183,0.11518182917460949,12.0,regular,False,inferred:jacksonparker04,0.0,not new: year 4 of 2021 4yr/$75M declining deal; FIXED: merged
+1627763_2024,1627763,Malcolm Brogdon,WAS,2024,1,22500000,22500000,0.16004210885708595,9.0,regular,False,inferred:jacksonparker04,0.0,not new: 2yr/$45M extension started 2023; artefact of the 5-year split; FLAGGED forced_split
+1628370_2024,1628370,Malik Monk,SAC,2024,3,17405202,56392855,0.12380289925171423,8.0,regular,True,inferred:jacksonparker04,1.0,4yr/$78M re-sign with SAC
+1627884_2024,1627884,Derrick Jones Jr.,LAC,2024,3,9523810,30000000,0.0677426949668535,9.0,regular,True,inferred:jacksonparker04,1.0,3yr/$30M with LAC
+1630533_2025,1630533,Ziaire Williams,BRK,2025,2,6250000,12500000,0.040414621686809316,5.0,regular,True,inferred:jacksonparker04,1.0,"user-checked: rookie scale 2021-24, new contract Sept 2025 $6.25M; signed with LAL July 2026, so the 2026-27 row from the June 2026 snapshot is stale"
+1630180_2025,1630180,Saddiq Bey,NOP,2025,2,6118644,12559322,0.03956522919940251,5.0,regular,True,inferred:jacksonparker04,0.0,"user-checked: multi-year WAS contract July 2024 ($6.44M), traded to NOP 2025; 2024-25 salary missing because he was injured all season; FLAGGED after_gap"
+1626167_2025,1626167,Myles Turner,MIL,2025,2,25318251,51902415,0.16371640574986907,11.0,regular,True,inferred:jacksonparker04,1.0,4yr/$107M with MIL
+1631230_2025,1631230,Dominick Barlow,PHI,2025,2,3415000,6830000,0.02208254928967261,4.0,regular,True,inferred:jacksonparker04,0.0,"user-checked: two-way signed July 2025, converted to standard Feb 2026 at $3.415M; amount right, but a mid-season two-way conversion, not a market signing (not detectable from salaries)"

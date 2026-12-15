@@ -1,0 +1,23 @@
+# environment
+venv/
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+.env
+
+# data: committed = data/processed, data/interim, data/raw/nba_api/**/*.parquet, data/raw/manual
+# raw HTTP cache (35 MB binary, duplicates the parquet files)
+data/raw/nba_api/cache.sqlite
+# Kaggle downloads: not redistributed (see README)
+data/raw/bref/
+data/raw/salaries/
+
+# models and logs
+artifacts/
+reports/collect.log
+reports/collect_nba_run.txt
+
+# methodological figure
+docs/
+
+PLAN.md

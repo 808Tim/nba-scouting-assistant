@@ -1,0 +1,36 @@
+# data collection
+nba_api>=1.12
+requests
+tqdm
+beautifulsoup4
+lxml
+html5lib
+rapidfuzz
+unidecode
+kaggle
+# data
+pandas
+numpy
+pyarrow
+openpyxl
+tabulate
+pyyaml
+# ML
+scikit-learn
+lightgbm
+xgboost
+shap
+joblib
+# plots
+matplotlib
+seaborn
+plotly
+# NL layer + service (LLM SDK added after the provider is chosen)
+pydantic>=2
+python-dotenv
+fastapi
+uvicorn
+httpx
+# dev
+pytest
+ipykernel
