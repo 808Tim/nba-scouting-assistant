@@ -1,12 +1,14 @@
 // The hero: a dark arena, one spotlit half court and a ball that answers the question.
 // dribble = the scout is thinking; swish = the answer passed the verifier; rimout = it did not.
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { BALL_R, BASELINE_Z, COURT_D, COURT_W, RIM_R, RIM_Y, ballTexture, courtTexture, crowdGeometry, netGeometry } from './court'
-import { SHOT_ARRIVAL_S, SPOT, type Cue, type Seg, type V3, dribbleY, position, shot, toHand } from './shots'
+import { HOVER, SHOT_ARRIVAL_S, SPOT, type Cue, type Seg, type V3, atHover, dribbleY, position, shot, toHand, toHover } from './shots'
 
 export type CourtCue = { kind: Cue; id: number }
+/** far: the whole half court from the stands (landing); near: the shooter and the hoop (Ask). */
+export type CourtView = 'far' | 'mid' | 'near'
 
 type Props = {
   cue: CourtCue
@@ -14,7 +16,13 @@ type Props = {
   onArrive?: (kind: 'swish' | 'rimout') => void
 }
 
-export default function CourtHero({ cue, onArrive }: Props) {
+export default function CourtHero({ cue, onArrive, view = 'near', from, still = false }: Props & {
+  view?: CourtView
+  /** Where the camera starts, if not at `view`: it then glides there. */
+  from?: CourtView
+  /** No drift or glide (reduced motion). */
+  still?: boolean
+}) {
   return (
     <Canvas
       shadows
@@ -27,12 +35,12 @@ export default function CourtHero({ cue, onArrive }: Props) {
       }}
     >
       <color attach="background" args={['#0e1116']} />
-      <fog attach="fog" args={['#0e1116', 12, 30]} />
-      <Framing />
+      <fog attach="fog" args={['#0e1116', view === 'near' ? 12 : 20, view === 'near' ? 30 : 46]} />
+      <CameraRig view={view} from={still ? undefined : from} still={still} />
       <Lights />
       <Floor />
       <Hoop cue={cue} />
-      <Ball cue={cue} onArrive={onArrive} />
+      <Ball cue={cue} onArrive={onArrive} still={still} />
       <points geometry={useMemo(() => crowdGeometry(), [])}>
         <pointsMaterial size={0.06} vertexColors transparent opacity={0.3} sizeAttenuation depthWrite={false} />
       </points>
@@ -40,20 +48,60 @@ export default function CourtHero({ cue, onArrive }: Props) {
   )
 }
 
-/** Aim the camera so the hoop sits right of centre; wider lens on narrow screens. */
-function Framing() {
-  const { camera, size } = useThree()
-  useEffect(() => {
-    // three.js cameras are mutable objects: setting them in an effect is the r3f way.
-    const cam = camera as THREE.PerspectiveCamera
-    const aspect = size.width / size.height
-    const narrow = aspect < 1.3
-    cam.fov = narrow ? 50 : 40
-    if (narrow) cam.position.set(-1.6, 2.6, 9.2)
-    else cam.position.set(-3.0, 2.5, 7.4)
-    cam.lookAt(narrow ? 0.5 : -1.6, narrow ? 1.6 : 1.85, 0.6)
+type Pose = { pos: V3; look: V3; fov: number }
+
+/** Camera for each view; a wider lens and a step back on narrow screens. */
+function pose(view: CourtView, aspect: number): Pose {
+  const narrow = aspect < 1.3
+  if (view === 'far') {
+    return narrow
+      ? { pos: [4.5, 9.5, 21], look: [0.6, 0.6, 3.2], fov: 50 }
+      : { pos: [-4.5, 7.2, 17.5], look: [-4.2, 1.2, 3.4], fov: 38 }
+  }
+  if (view === 'mid') {
+    return narrow
+      ? { pos: [4.2, 4.5, 13], look: [0.8, 1.4, 1.6], fov: 50 }
+      : { pos: [0.5, 4.6, 11.5], look: [-1.2, 1.6, 1.6], fov: 40 }
+  }
+  // over the shooter's shoulder: the ball in front, the hoop behind it
+  return narrow
+    ? { pos: [4.0, 1.8, 7.0], look: [1.5, 1.4, 0.3], fov: 50 }
+    : { pos: [4.5, 1.85, 5.2], look: [0.6, 1.65, 0.2], fov: 42 }
+}
+
+/** Glides the camera towards the pose of the current view; the far view drifts slowly. */
+function CameraRig({ view, from, still }: { view: CourtView; from?: CourtView; still: boolean }) {
+  const look = useRef(new THREE.Vector3())
+  const first = useRef(true)
+  const goal = useRef({ pos: new THREE.Vector3(), look: new THREE.Vector3() })
+  useFrame((state, dtRaw) => {
+    // three.js cameras are mutable objects: moving them every frame is the r3f way.
+    const cam = state.camera as THREE.PerspectiveCamera
+    const aspect = state.size.width / state.size.height
+    const p = pose(view, aspect)
+    const g = goal.current
+    g.pos.set(...p.pos)
+    g.look.set(...p.look)
+    if (view === 'far' && !still) {
+      const t = state.clock.elapsedTime
+      g.pos.x += Math.sin(t * 0.12) * 1.6
+      g.pos.y += Math.sin(t * 0.09) * 0.4
+    }
+    if (first.current) {
+      first.current = false
+      const s = pose(from ?? view, aspect)
+      cam.position.set(...s.pos)
+      look.current.set(...s.look)
+      cam.fov = s.fov
+    }
+    const dt = Math.min(dtRaw, 1 / 30)
+    const k = still ? 1 : 1 - Math.exp(-dt * (view === 'far' ? 1.2 : 2.4))
+    cam.position.lerp(g.pos, k)
+    look.current.lerp(g.look, k)
+    cam.fov += (p.fov - cam.fov) * k
+    cam.lookAt(look.current)
     cam.updateProjectionMatrix()
-  }, [camera, size])
+  })
   return null
 }
 
@@ -64,12 +112,34 @@ function Lights() {
     o.position.set(0.6, 0, 1.9)
     return o
   }, [])
+  const spot2 = useRef<THREE.SpotLight>(null)
+  const target2 = useMemo(() => {
+    const o = new THREE.Object3D()
+    o.position.set(SPOT[0], 0, SPOT[2])
+    return o
+  }, [])
   useEffect(() => {
     if (spot.current) spot.current.target = target
-  }, [target])
+    if (spot2.current) spot2.current.target = target2
+  }, [target, target2])
   return (
     <>
       <primitive object={target} />
+      <primitive object={target2} />
+      {/* a smaller pool of light on the shooter's spot, where the ball waits */}
+      <spotLight
+        ref={spot2}
+        position={[SPOT[0] + 0.6, 7.5, SPOT[2] + 1.2]}
+        angle={0.24}
+        penumbra={0.9}
+        intensity={260}
+        distance={20}
+        decay={2}
+        color="#ffd2a1"
+        castShadow
+        shadow-mapSize={[512, 512]}
+        shadow-bias={-0.0004}
+      />
       <ambientLight intensity={0.18} />
       <hemisphereLight args={['#5d6b80', '#1a0f08', 0.25]} />
       <spotLight
@@ -197,14 +267,16 @@ function Hoop({ cue }: { cue: CourtCue }) {
   )
 }
 
-function Ball({ cue, onArrive }: Props) {
+function Ball({ cue, onArrive, still }: Props & { still: boolean }) {
   const ref = useRef<THREE.Mesh>(null)
   const map = useMemo(() => ballTexture(), [])
-  const pos = useRef<V3>([...SPOT])
+  const pos = useRef<V3>([...HOVER])
   const queue = useRef<Seg[]>([])
   const segT = useRef(0)
   const dribbleT = useRef(0)
   const spin = useRef(0)
+  const rest = useRef(0) // seconds the ball has been lying still after a shot
+  const clock = useRef(0)
   const arriveRef = useRef(onArrive)
   useEffect(() => {
     arriveRef.current = onArrive
@@ -216,8 +288,9 @@ function Ball({ cue, onArrive }: Props) {
     segT.current = 0
     if (cue.kind === 'dribble') queue.current = toHand(from)
     else if (cue.kind === 'swish' || cue.kind === 'rimout') queue.current = shot(cue.kind, from)
-    else queue.current = []
+    else queue.current = toHover(from)
     dribbleT.current = 0
+    rest.current = 0
   }, [cue.id, cue.kind])
 
   useFrame((_, dtRaw) => {
@@ -239,15 +312,27 @@ function Ball({ cue, onArrive }: Props) {
       dribbleT.current += dt
       pos.current = [SPOT[0], dribbleY(dribbleT.current), SPOT[2]]
       spin.current = 2
+    } else if (atHover(pos.current)) {
+      // Idle: the ball floats at the spot and spins, as if on a finger.
+      clock.current += dt
+      pos.current = [HOVER[0], HOVER[1] + (still ? 0 : Math.sin(clock.current * 1.8) * 0.05), HOVER[2]]
+      spin.current *= 0.9
+      if (!still) ball.rotation.y += 4.2 * dt
     } else {
+      // After a shot: let it lie for a moment, then it comes back to the spot.
       spin.current *= 0.96
+      rest.current += dt
+      if (rest.current > 1.4) {
+        queue.current = toHover(pos.current)
+        rest.current = 0
+      }
     }
     ball.position.set(...pos.current)
     ball.rotation.x -= spin.current * dt
   })
 
   return (
-    <mesh ref={ref} position={SPOT} castShadow>
+    <mesh ref={ref} position={HOVER} castShadow>
       <sphereGeometry args={[BALL_R, 48, 32]} />
       <meshStandardMaterial map={map} roughness={0.78} />
     </mesh>

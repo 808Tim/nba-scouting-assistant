@@ -1,24 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
 import { useReducedMotion } from 'motion/react'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AskResponse } from '../api/types'
 import ErrorBoundary from '../components/ErrorBoundary'
 import AnswerCard, { type Turn } from '../features/ask/AnswerCard'
 import { BestValue, DataStatus, RisingYoung, Underpaid } from '../features/ask/SidePanels'
+import { samplePlaceholder, samplePrompts } from '../lib/prompts'
+import { useTypewriter } from '../lib/useTypewriter'
 import type { CourtCue } from '../three/CourtHero'
 
 // three.js is ~600 KB: load it after the page itself is on screen.
 const CourtHero = lazy(() => import('../three/CourtHero'))
-
-const SAMPLES = [
-  'Best value guards under 25',
-  'Is Jalen Brunson overpaid?',
-  'Who plays like Shai Gilgeous-Alexander but costs less?',
-  "What is Victor Wembanyama's potential?",
-  'Should we draft the 5th pick at age 19?',
-]
 
 function sessionId(): string {
   let id = sessionStorage.getItem('scout-session')
@@ -31,9 +25,29 @@ function sessionId(): string {
 
 export default function AskPage() {
   const reduced = useReducedMotion()
+  // Coming from the landing page's Explore: the camera finishes its way down to the court.
+  const intro = (useLocation().state as { intro?: boolean } | null)?.intro === true
   const [turns, setTurns] = useState<Turn[]>([])
   const [cue, setCue] = useState<CourtCue>({ kind: 'idle', id: 0 })
   const [text, setText] = useState('')
+  const [samples, setSamples] = useState(() => samplePrompts())
+  const [spins, setSpins] = useState(0)
+  const [focused, setFocused] = useState(false)
+  // Idle: the empty field types examples by itself; it stops while the person is in it.
+  const typing = !text && !focused && !reduced
+  const typer = useTypewriter(samplePlaceholder, typing)
+  const input = useRef<HTMLInputElement>(null)
+
+  /** An example goes into the input first, so it can be edited before asking. */
+  const fill = (q: string) => {
+    setText(q)
+    requestAnimationFrame(() => {
+      const el = input.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(q.length, q.length)
+    })
+  }
   const nextId = useRef(1)
   const waiting = useRef<number | null>(null) // turn waiting for the ball to reach the rim
   const fallbackTimer = useRef<number | undefined>(undefined)
@@ -57,6 +71,7 @@ export default function AskPage() {
     const id = nextId.current++
     setTurns((ts) => [{ id, question: q, status: 'pending', revealed: false }, ...ts])
     setText('')
+    setSamples(samplePrompts())
     setCue((c) => ({ kind: 'dribble', id: c.id + 1 }))
     mutation.mutate(q, {
       onSuccess: (r: AskResponse) => {
@@ -77,15 +92,18 @@ export default function AskPage() {
     })
   }
 
-  // A link like /?q=Is+Jalen+Brunson+overpaid%3F asks the question on load (handy for the demo).
+  // /ask?q=... asks the question on load (handy for the demo); /ask?prefill=... only puts it into the
+  // input, to be edited and sent (the question buttons on a player's profile use this).
   const [params, setParams] = useSearchParams()
   const askedFromUrl = useRef(false)
   useEffect(() => {
     const q = params.get('q')
-    if (!q || askedFromUrl.current) return
+    const prefill = params.get('prefill')
+    if ((!q && !prefill) || askedFromUrl.current) return
     askedFromUrl.current = true
     setParams({}, { replace: true })
-    ask(q)
+    if (q) ask(q)
+    else fill(prefill!)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -97,17 +115,17 @@ export default function AskPage() {
       </div>
 
       <div className="order-1 min-w-0 xl:order-2">
-        <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-glass-edge/60 sm:h-[400px]">
+        <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-white/10 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)] sm:h-[400px]">
           <ErrorBoundary fallback={<HeroFallback />}>
             <Suspense fallback={<HeroFallback />}>
-              <CourtHero cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} />
+              <CourtHero cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} from={intro ? 'mid' : undefined} still={!!reduced} />
             </Suspense>
           </ErrorBoundary>
           <div
             className="pointer-events-none absolute inset-0"
             style={{ background: 'radial-gradient(ellipse 85% 110% at 0% 100%, rgba(14,17,22,0.96) 0%, rgba(14,17,22,0.75) 40%, transparent 75%)' }}
           />
-          <div className="pointer-events-none absolute bottom-6 left-6 max-w-md sm:bottom-8 sm:left-8">
+          <div className="pointer-events-none absolute bottom-12 left-6 max-w-md sm:bottom-14 sm:left-8">
             <h1 className="scoreboard text-6xl sm:text-7xl">Ask the scout</h1>
             <p className="mt-2 text-sm text-ink/80 sm:text-base">
               Questions about players, salaries and draft picks, in plain English. Every number in the answer is checked
@@ -117,36 +135,87 @@ export default function AskPage() {
         </section>
 
         <form
-          className="panel relative z-10 mx-3 -mt-5 flex items-center gap-2 p-2 shadow-2xl sm:mx-8"
+          className="beam z-10 mx-3 -mt-8 flex items-center gap-2 p-2 sm:mx-8"
+          data-busy={mutation.isPending}
           onSubmit={(e) => {
             e.preventDefault()
             ask(text)
           }}
         >
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Who are the best value centers under $20M?"
-            aria-label="Your question"
-            maxLength={500}
-            className="min-w-0 flex-1 bg-transparent px-4 py-3 text-base placeholder:text-muted focus:outline-none"
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              ref={input}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onKeyDown={(e) => {
+                // the example shown in the empty field can be taken with the right arrow
+                if (e.key === 'ArrowRight' && !text) {
+                  e.preventDefault()
+                  fill(typer.full)
+                }
+              }}
+              aria-label="Your question"
+              aria-describedby="ask-hint"
+              maxLength={500}
+              className="w-full bg-transparent px-4 py-3 text-base focus:outline-none focus-visible:outline-none"
+            />
+            {!text && (
+              <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2 left-4 flex items-center overflow-hidden whitespace-nowrap text-base text-muted">
+                <span className="truncate">{typer.text}</span>
+                {typing && <span className="caret" />}
+              </span>
+            )}
+            <span id="ask-hint" className="sr-only">
+              Example: {typer.full}. Press the right arrow to use it.
+            </span>
+          </div>
           <button
             type="submit"
             disabled={mutation.isPending || text.trim().length < 3}
-            className="rounded-chip bg-ball px-6 py-3 text-sm font-semibold text-arena transition-opacity hover:brightness-110 disabled:opacity-40"
+            aria-label={mutation.isPending ? 'Thinking' : 'Ask'}
+            title="Ask"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ball text-arena shadow-[0_0_24px_-4px_rgb(255_122_26/0.7)] transition hover:brightness-110 disabled:bg-white/10 disabled:text-muted disabled:shadow-none"
           >
-            {mutation.isPending ? 'Thinking' : 'Ask'}
+            {mutation.isPending ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+                <path d="M9 14.5v-11M4.5 8 9 3.5 13.5 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
           </button>
         </form>
 
-        <div className="mt-4 flex flex-wrap gap-2 px-3 sm:px-8">
-          {SAMPLES.map((s) => (
+        <div className="mt-4 flex flex-wrap items-center gap-2 px-3 sm:px-8">
+          <button
+            type="button"
+            onClick={() => {
+              setSamples(samplePrompts())
+              setSpins((n) => n + 1)
+            }}
+            aria-label="Show other examples"
+            title="Show other examples"
+            className="glass grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full text-muted transition-colors hover:border-white/20 hover:text-ink"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              aria-hidden
+              className="transition-transform duration-500"
+              style={{ transform: `rotate(${spins * 360}deg)` }}
+            >
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          {samples.map((s) => (
             <button
               key={s}
-              onClick={() => ask(s)}
-              disabled={mutation.isPending}
-              className="rounded-chip border border-glass-edge px-3 py-1.5 text-left text-sm text-muted transition-colors hover:border-ball hover:text-ink disabled:opacity-40"
+              type="button"
+              onClick={() => fill(s)}
+              className="glass rounded-chip px-3 py-1.5 text-left text-sm text-muted transition-colors hover:border-ball/50 hover:text-ink"
             >
               {s}
             </button>
@@ -154,8 +223,8 @@ export default function AskPage() {
         </div>
 
         <div className="mt-6 space-y-4">
-          {turns.map((t) => (
-            <AnswerCard key={t.id} turn={t} onAsk={ask} />
+          {turns.map((t, i) => (
+            <AnswerCard key={t.id} turn={t} onPick={fill} scrollOnReveal={i === 0} />
           ))}
         </div>
       </div>

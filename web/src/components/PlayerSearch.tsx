@@ -2,14 +2,21 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
+import type { PlayerHit } from '../api/types'
+import { seasonStr } from '../lib/format'
 
-/** Header autocomplete: type a name, pick a player, open the profile. */
-export default function PlayerSearch() {
+/** Type a name, pick a player. Used in the header and on the Compare screen. */
+export function PlayerPicker({ onPick, placeholder = 'Find a player', className = '', up = false }: {
+  onPick: (p: PlayerHit) => void
+  placeholder?: string
+  className?: string
+  /** Open the list above the field (when the field sits at the bottom of a clipped box). */
+  up?: boolean
+}) {
   const [text, setText] = useState('')
   const [debounced, setDebounced] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const navigate = useNavigate()
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -31,14 +38,14 @@ export default function PlayerSearch() {
     enabled: debounced.length >= 2,
   })
 
-  const pick = (id: number) => {
+  const pick = (p: PlayerHit) => {
     setOpen(false)
     setText('')
-    navigate(`/player/${id}`)
+    onPick(p)
   }
 
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className={`relative ${className}`}>
       <input
         value={text}
         onChange={(e) => {
@@ -50,28 +57,33 @@ export default function PlayerSearch() {
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') setActive((a) => Math.min(a + 1, data.length - 1))
           if (e.key === 'ArrowUp') setActive((a) => Math.max(a - 1, 0))
-          if (e.key === 'Enter' && data[active]) pick(data[active].player_id)
-          if (e.key === 'Escape') setOpen(false)
+          if (e.key === 'Enter' && data[active]) pick(data[active])
+          if (e.key === 'Escape' || e.key === 'Tab') setOpen(false) // Tab moves on, past the list
         }}
-        placeholder="Find a player"
-        aria-label="Find a player"
-        className="w-full rounded-chip border border-glass-edge bg-glass/70 px-4 py-2 text-sm placeholder:text-muted focus:border-ball focus:outline-none"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open && data.length > 0}
+        className="glass w-full rounded-chip px-4 py-2 text-sm placeholder:text-ink/55 transition-colors focus:border-ball/60 focus:bg-white/[0.06] focus:outline-none focus-visible:outline-none"
       />
       {open && debounced.length >= 2 && data.length > 0 && (
-        <ul role="listbox" className="panel absolute right-0 left-0 mt-2 overflow-hidden py-1 shadow-2xl">
+        <ul role="listbox" className={`menu absolute right-0 left-0 z-40 overflow-hidden py-1 ${up ? 'bottom-full mb-2' : 'mt-2'}`}>
           {data.map((p, i) => (
             <li key={p.player_id} role="option" aria-selected={i === active}>
               <button
+                type="button"
+                tabIndex={-1} // the list is driven by the arrow keys, not by Tab
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(p.player_id)}
+                onClick={() => pick(p)}
                 onMouseEnter={() => setActive(i)}
-                className={`flex w-full items-baseline justify-between px-4 py-2 text-left text-sm ${
+                className={`flex w-full items-baseline justify-between gap-3 px-4 py-2 text-left text-sm ${
                   i === active ? 'bg-ball/15 text-ink' : 'text-ink/90'
                 }`}
               >
-                <span>{p.name}</span>
-                <span className="text-xs text-muted">
-                  {p.position ?? ''} {p.last_season ? `last ${p.last_season}-${String((p.last_season + 1) % 100).padStart(2, '0')}` : ''}
+                <span className="truncate">{p.name}</span>
+                <span className="shrink-0 text-xs text-muted">
+                  {p.position ?? ''} {p.last_season ? `last ${seasonStr(p.last_season)}` : ''}
                 </span>
               </button>
             </li>
@@ -80,4 +92,10 @@ export default function PlayerSearch() {
       )}
     </div>
   )
+}
+
+/** Header search: opens the player's profile. */
+export default function PlayerSearch() {
+  const navigate = useNavigate()
+  return <PlayerPicker onPick={(p) => navigate(`/player/${p.player_id}`)} />
 }

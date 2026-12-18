@@ -134,7 +134,7 @@ export interface SimulateResult {
 }
 
 export interface ContractResult {
-  contract_id: string
+  contract_id: string | number // the P2 stub returns a number, the contracts list strings
   sign_season: number
   type: string
   ratio: number | null
