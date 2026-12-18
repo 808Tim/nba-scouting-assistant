@@ -1,5 +1,7 @@
-import { motion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef } from 'react'
 import type { AskResponse } from '../../api/types'
+import { Verdict } from '../../components/ui'
 import AnswerExtras from './AnswerExtras'
 import AnswerText from './AnswerText'
 
@@ -13,10 +15,28 @@ export type Turn = {
   revealed: boolean
 }
 
-export default function AnswerCard({ turn, onAsk }: { turn: Turn; onAsk: (q: string) => void }) {
+export default function AnswerCard({ turn, onPick, scrollOnReveal }: {
+  turn: Turn
+  onPick: (q: string) => void
+  scrollOnReveal: boolean
+}) {
   const r = turn.response
+  const ref = useRef<HTMLElement>(null)
+  const reduced = useReducedMotion()
+  // When the answer appears, bring it into view (below the sticky header).
+  // The answer appears when the ball reaches the rim; wait for the ball to drop and bounce first,
+  // so the scroll does not cut the shot short.
+  const animated = !reduced && turn.status === 'done' && r?.type !== 'clarification'
+  useEffect(() => {
+    if (!turn.revealed || !scrollOnReveal) return
+    const t = window.setTimeout(
+      () => ref.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }),
+      animated ? 1700 : 0,
+    )
+    return () => window.clearTimeout(t)
+  }, [turn.revealed, scrollOnReveal, reduced, animated])
   return (
-    <article className="panel p-6" aria-live="polite" aria-busy={turn.status === 'pending' || !turn.revealed}>
+    <article ref={ref} className="panel scroll-mt-24 p-6" aria-live="polite" aria-busy={turn.status === 'pending' || !turn.revealed}>
       <p className="text-sm text-muted">{turn.question}</p>
 
       {turn.status === 'error' && (
@@ -30,7 +50,7 @@ export default function AnswerCard({ turn, onAsk }: { turn: Turn; onAsk: (q: str
           <p className="text-ink">{r.message}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {['Is Jalen Brunson overpaid?', 'Best value guards under 25'].map((q) => (
-              <button key={q} onClick={() => onAsk(q)} className="rounded-chip border border-glass-edge px-3 py-1 text-sm text-muted hover:border-ball hover:text-ink">
+              <button key={q} onClick={() => onPick(q)} className="glass rounded-chip px-3 py-1 text-sm text-muted hover:text-ink">
                 {q}
               </button>
             ))}
@@ -45,7 +65,7 @@ export default function AnswerCard({ turn, onAsk }: { turn: Turn; onAsk: (q: str
             {r.understood
               .filter((u) => !u.startsWith('task:'))
               .map((u) => (
-                <span key={u} className="rounded-chip bg-glass-edge/60 px-2.5 py-0.5 text-xs text-muted">
+                <span key={u} className="rounded-[8px] bg-white/[0.04] px-2 py-1 text-xs leading-none text-muted ring-1 ring-white/8">
                   {u}
                 </span>
               ))}
@@ -68,22 +88,18 @@ export default function AnswerCard({ turn, onAsk }: { turn: Turn; onAsk: (q: str
 function VerifiedBadge({ ok }: { ok: boolean }) {
   return (
     <motion.span
-      initial={{ scale: 1.6, opacity: 0 }}
+      initial={{ scale: 1.5, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 420, damping: 18 }}
-      className={`inline-flex items-center gap-1.5 rounded-chip px-2.5 py-0.5 text-xs font-semibold ${
-        ok ? 'bg-good/15 text-good ring-1 ring-good/40' : 'bg-bad/15 text-bad ring-1 ring-bad/40'
-      }`}
-      title={ok ? 'Every number in the answer matches the data' : 'Some sentences failed the check and were removed'}
+      className="inline-flex"
     >
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-        {ok ? (
-          <path d="M2 6.5 4.8 9 10 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        ) : (
-          <path d="M3 3l6 6M9 3 3 9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        )}
-      </svg>
-      {ok ? 'Numbers checked' : 'Partly checked'}
+      <Verdict
+        ok={ok}
+        size="sm"
+        title={ok ? 'Every number in the answer matches the data' : 'Some sentences failed the check and were removed'}
+      >
+        {ok ? 'Numbers checked' : 'Partly checked'}
+      </Verdict>
     </motion.span>
   )
 }

@@ -36,6 +36,17 @@ export function toHand(from: V3): Seg[] {
   return [{ p0: from, p1: [SPOT[0], HAND_Y, SPOT[2]], T: 0.75 }]
 }
 
+/** Where the ball floats and spins while nothing is asked. */
+export const HOVER: V3 = [SPOT[0], HAND_Y, SPOT[2]]
+
+export const atHover = (p: V3) => near(p, HOVER) && Math.abs(p[1] - HOVER[1]) < 0.12
+
+/** A soft pass back to the hover spot from wherever the ball is. */
+export function toHover(from: V3): Seg[] {
+  if (atHover(from)) return []
+  return [{ p0: from, p1: HOVER, T: 0.85 }]
+}
+
 /** Height of the ball while dribbling at the spot, t in seconds. */
 export function dribbleY(t: number): number {
   const period = 0.5
