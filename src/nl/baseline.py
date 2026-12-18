@@ -29,7 +29,8 @@ INTENT_RULES = [  # first match wins, order matters
 
 
 def _norm(s: str) -> str:
-    return re.sub(r"\s+", " ", unidecode(s).lower().replace(".", "").replace("'", "").replace("-", " ")).strip()
+    s = unidecode(s).lower().replace(".", "").replace("'", "")
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", s)).strip()  # "?", ",", "-" split words
 
 
 @lru_cache(maxsize=None)

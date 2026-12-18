@@ -113,7 +113,7 @@ def simulate_player(player_id: int) -> dict:
 
 
 @app.get("/contract/{player_id}", tags=["models"])
-def contract(player_id: int, contract_id: int | None = None) -> dict:
+def contract(player_id: int, contract_id: str | None = None) -> dict:
     """Value vs pay of a contract (default: latest market contract) and verdict (P2)."""
     return store.contract(player_id, contract_id)
 

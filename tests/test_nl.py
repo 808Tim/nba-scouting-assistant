@@ -122,3 +122,9 @@ def test_session_context_kept():
     a.ask("best guards under 25", session_id="s")
     assert a._context("s").position == "G"
     assert a._context("other") is None
+
+
+def test_baseline_finds_name_before_punctuation():
+    from src.nl import baseline
+    assert baseline.find_player("What is the potential of Victor Wembanyama?") == "Victor Wembanyama"
+    assert baseline.find_player("Is Wembanyama, the rookie, good?") == "Victor Wembanyama"
