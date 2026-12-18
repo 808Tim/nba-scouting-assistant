@@ -1,0 +1,124 @@
+"""NL layer tests (T6.3-T6.5): keyword baseline, parser retry/clarification, writer verification loop,
+and the full offline path per intent. No network: mock clients only."""
+import pytest
+
+from src.config import PROCESSED
+from src.nl import baseline, parser, writer
+from src.nl.ask import Assistant, offline_client
+from src.nl.llm import LLMError, MockClient
+from src.nl.schema import Clarification, Fact, Facts, Intent, Query
+
+pytestmark = pytest.mark.skipif(not (PROCESSED / "player_seasons.parquet").exists(),
+                                reason="run python -m src.build_dataset first")
+
+
+# ---------------------------------------------------------------- baseline
+
+@pytest.mark.parametrize("question, expected", [
+    ("Who are the most undervalued guards under 25 earning less than $15M?",
+     {"intent": "search", "position": "G", "age_max": 24, "salary_max_musd": 15.0, "rank_by": "fair_gap"}),
+    ("Find 5 players similar to Jalen Brunson but cheaper",
+     {"intent": "similar", "player": "Jalen Brunson", "k": 5, "cheaper_than": True}),
+    ("Will Amen Thompson become a starter?", {"intent": "potential", "player": "Amen Thompson"}),
+    ("Is Jokic overpaid?", {"intent": "salary", "player": "Nikola Jokić"}),
+    ("Should we take a 19-year-old with the 3rd pick?", {"intent": "simulate", "draft_pick": 3, "rookie_age": 19.0}),
+    ("Was Tobias Harris worth his contract?", {"intent": "contract", "player": "Tobias Harris"}),
+    ("Why is Wembanyama's salary prediction so high?",
+     {"intent": "explain", "player": "Victor Wembanyama", "model": "salary"}),
+])
+def test_baseline_parses(question, expected):
+    assert baseline.parse_dict(question) == expected
+    Query.model_validate(expected)
+
+
+# ---------------------------------------------------------------- parser
+
+def test_parser_retries_once_with_error():
+    replies = iter([{"intent": "salary"}, {"intent": "salary", "player": "Jalen Brunson"}])
+    client = MockClient(parse_fn=lambda t: next(replies))
+    p = parser.parse("Is Brunson overpaid?", client)
+    assert isinstance(p, parser.Parsed) and p.attempts == 2 and p.player_name == "Jalen Brunson"
+    assert "needs: player" in client.calls[1][1]  # the error text went back to the model
+
+
+def test_parser_gives_clarification_after_two_failures():
+    p = parser.parse("???", MockClient(parse_fn=lambda t: {"intent": "nonsense"}))
+    assert isinstance(p, Clarification) and p.error
+
+
+def test_parser_unknown_player_asks_back():
+    p = parser.parse("Is Zzyzx Qwerty overpaid?", MockClient(parse_fn=lambda t: {"intent": "salary", "player": "Zzyzx Qwerty"}))
+    assert isinstance(p, Clarification) and "couldn't find" in p.message
+
+
+def test_parser_uses_keywords_when_all_models_fail():
+    def down(_):
+        raise LLMError("all models failed: a: 503")
+    p = parser.parse("Is Jokic overpaid?", MockClient(parse_fn=down))
+    assert isinstance(p, parser.Parsed) and p.source == "keywords" and p.player_name == "Nikola Jokić"
+
+
+def test_parser_drops_null_strings():
+    p = parser.parse("best guards", MockClient(parse_fn=lambda t: {"intent": "search", "position": "G", "player": "null"}))
+    assert isinstance(p, parser.Parsed) and p.query.player is None
+
+
+def test_parser_sends_context_for_follow_ups():
+    client = MockClient(parse_fn=lambda t: {"intent": "search", "position": "G"})
+    parser.parse("and only cheaper ones?", client, context=Query(intent=Intent.search, position="G", age_max=24))
+    assert "Previous query" in client.calls[0][1] and '"age_max": 24' in client.calls[0][1]
+
+
+# ---------------------------------------------------------------- writer
+
+@pytest.fixture
+def facts() -> Facts:
+    return Facts(intent=Intent.salary, understood=["task: salary", "player: Jalen Brunson"], players=["Jalen Brunson"],
+                 rows=[Fact(key="Jalen Brunson.fair_usd", label="fair salary", value=12_400_000, unit="usd",
+                            display="$12.4M", player="Jalen Brunson")])
+
+
+def test_writer_retries_until_verified(facts):
+    replies = iter(["Jalen Brunson should earn $15.0M.", "Jalen Brunson should earn $12.4M."])
+    client = MockClient(write_fn=lambda p: next(replies))
+    a = writer.write("Is Brunson overpaid?", facts, client)
+    assert a.verified and a.attempts == 2 and a.text.startswith("Understood: task: salary")
+    assert "$15.0M" in client.calls[1][1]  # feedback names the wrong number
+
+
+def test_writer_cleans_after_three_failures(facts):
+    client = MockClient(write_fn=lambda p: "Jalen Brunson should earn $12.4M. He averaged 41.2 points.")
+    a = writer.write("q", facts, client)
+    assert not a.verified and a.attempts == 3 and a.warning
+    assert "$12.4M" in a.text and "41.2" not in a.text and a.removed == ["He averaged 41.2 points."]
+
+
+def test_writer_falls_back_to_template(facts):
+    def boom(_):
+        raise LLMError("quota exceeded")
+    a = writer.write("q", facts, MockClient(write_fn=boom))
+    assert a.source == "template" and "unavailable" in a.warning
+
+
+# ---------------------------------------------------------------- end to end (offline)
+
+@pytest.mark.parametrize("question, intent", [
+    ("best young guards under 25", "search"),
+    ("players similar to Jalen Brunson", "similar"),
+    ("Will Amen Thompson become a starter?", "potential"),
+    ("Is Jokic overpaid?", "salary"),
+    ("Should we take a 19-year-old with the 3rd pick?", "simulate"),
+    ("Was Tobias Harris worth his contract?", "contract"),
+    ("Why is Wembanyama's potential so high?", "explain"),
+])
+def test_offline_answer_per_intent(question, intent):
+    r = Assistant(offline_client()).ask(question)
+    assert r["type"] == "answer" and r["intent"] == intent and r["verified"]
+    assert r["answer"].startswith("Understood:") and r["facts"]
+
+
+def test_session_context_kept():
+    a = Assistant(offline_client())
+    a.ask("best guards under 25", session_id="s")
+    assert a._context("s").position == "G"
+    assert a._context("other") is None

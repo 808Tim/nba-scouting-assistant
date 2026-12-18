@@ -1,1 +1,141 @@
-"""Answer writer from facts and SHAP only (T6.5)."""
+"""Answer writer from facts and SHAP only (T6.5) + the verification loop (Algorithm 2 steps 5-9).
+
+The answer starts with the understood filters (added by code, not by the LLM), then the LLM
+text written from q, F and the SHAP drivers only. Each attempt is verified; up to 3 attempts,
+each retry tells the LLM which numbers/names were wrong. If all fail, unmatched sentences are
+removed and the answer carries a warning. If the LLM is unavailable (quota, network), a
+deterministic template answer is built from F so the user still gets verified facts.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+from src import data
+from src.nl import verifier
+from src.nl.llm import LLMClient, LLMError
+from src.nl.schema import Facts
+
+MAX_ATTEMPTS = 3
+MAX_FACT_LINES = 120
+
+SYSTEM = """You are an NBA scouting assistant writing a short answer for a front-office scout.
+Use ONLY the FACTS below. Every number you write must be copied exactly as shown in FACTS
+(same rounding and format, e.g. "$12.4M", "7.5%", "1.8"). Do not compute, convert or round numbers yourself.
+Mention only players listed in FACTS. Do not repeat the question or the understood filters.
+Write natural sentences: never copy the "|" separators or labels like "rank:"; pick the 2-4 most relevant facts per player.
+Explain causes ONLY if a DRIVERS section is given: then say in words which factors push the prediction
+up or down, without their numbers. If there is no DRIVERS section, do not explain why.
+Style: 2-5 sentences, or a numbered list for several players in the given order. Plain text, no markdown.
+If the facts contain a verdict, state it in the first sentence. No disclaimers (the app shows them)."""
+
+
+@dataclass
+class Answer:
+    text: str
+    verified: bool
+    attempts: int
+    warning: str | None = None
+    problems: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    source: str = "llm"  # llm | template
+
+
+@lru_cache(maxsize=None)
+def known_players() -> frozenset[str]:
+    """All player names in the data, to flag names the answer must not mention."""
+    return frozenset(data.players()["name"])
+
+
+def facts_block(facts: Facts) -> str:
+    """FACTS / DRIVERS section of the prompt, one line per fact."""
+    lines = []
+    for f in facts.rows[:MAX_FACT_LINES]:
+        who = f"{f.player} | " if f.player else ""
+        if f.key.startswith("driver:"):
+            continue  # drivers are given in the DRIVERS block in words
+        lines.append(f"- {who}{f.label}: {f.display}")
+    out = "FACTS:\n" + "\n".join(lines)
+    if facts.drivers:
+        d = []
+        for player, ds in facts.drivers.items():
+            parts = [f"{x['group']} ({'raises' if x['phi'] > 0 else 'lowers'})" for x in ds]
+            d.append(f"- {player}: " + ", ".join(parts))
+        out += "\nDRIVERS (strongest first):\n" + "\n".join(d)
+    return out
+
+
+def template_answer(facts: Facts) -> str:
+    """Deterministic answer from F (no LLM): a compact template per intent."""
+    by = {f.key: f.display for f in facts.rows}
+
+    def g(key: str, default: str = "n/a") -> str:
+        return by.get(key, default)
+
+    intent = facts.intent.value
+    lines: list[str] = []
+    if intent == "search":
+        names = [f.player for f in facts.rows if f.key.endswith(".rank")]
+        lines.append(f"Found {g('count')} players." if names else "No players match these filters.")
+        for n in names:
+            lines.append(f"{g(n + '.rank')}. {n} ({g(n + '.team')}, age {g(n + '.age')}): value index {g(n + '.vi')}, "
+                         f"predicted BPM in two seasons {g(n + '.bpm_t2')}, fair salary {g(n + '.fair_usd')}, "
+                         f"salary {g(n + '.salary')}.")
+    elif intent == "similar":
+        ref = facts.players[0]
+        lines.append(f"{ref} plays as: {g(ref + '.archetype')}. Most similar players:")
+        for n in facts.players[1:]:
+            lines.append(f"- {n} ({g(n + '.team')}): similarity {g(n + '.sim')}, salary {g(n + '.salary')}.")
+    elif intent in ("potential", "explain") and (facts.players and facts.players[0] + ".bpm_t2" in by):
+        n = facts.players[0]
+        lines.append(f"{n}: predicted BPM in two seasons {g(n + '.bpm_t2')} (this season {g(n + '.bpm')}); "
+                     f"chance to be a starter in two seasons {g(n + '.p_starter')}.")
+    elif intent in ("salary", "explain"):
+        n = facts.players[0]
+        lines.append(f"{n}: fair salary {g(n + '.fair_usd')} ({g(n + '.fair_share')} of the cap) vs actual "
+                     f"{g(n + '.actual_usd')}; difference {g(n + '.gap_usd')}, so he is {g(n + '.pay_verdict')}.")
+    elif intent == "simulate":
+        lines.append(f"Verdict: {g('verdict')}. Based on {g('n_analogs')} similar draftees.")
+        lines.append("Typical BPM by year: " + ", ".join(g(f"year{y}.bpm_p50") for y in range(1, 6)) + ".")
+        lines.append(f"Year 3 range: {g('year3.bpm_p10')} (bad) to {g('year3.bpm_p90')} (best); "
+                     f"{g('share_below_repl_y3')} of analogs were below replacement in year 3.")
+        lines.append(f"Typical value per dollar: {g('value_per_dollar')}.")
+    elif intent == "contract":
+        n = facts.players[0]
+        lines.append(f"{n}, {g(n + '.contract_type')} contract signed in {g(n + '.sign_season')}: value / pay ratio "
+                     f"{g(n + '.ratio')}, verdict: {g(n + '.verdict')}.")
+    for player, ds in facts.drivers.items():
+        lines.append(f"Main factors for {player}: " + ", ".join(
+            f"{x['group']} ({'up' if x['phi'] > 0 else 'down'})" for x in ds) + ".")
+    return "\n".join(lines)
+
+
+def _prefix(facts: Facts) -> str:
+    return "Understood: " + "; ".join(facts.understood) + "."
+
+
+def write(question: str, facts: Facts, client: LLMClient) -> Answer:
+    known = known_players()
+    prompt = f"QUESTION: {question}\n\n{facts_block(facts)}"
+    feedback = ""
+    text, check = "", None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            text = client.write(prompt + feedback, SYSTEM).strip()
+        except LLMError as e:
+            body = template_answer(facts)
+            return Answer(f"{_prefix(facts)}\n{body}", verified=verifier.check(body, facts, question, known).ok,
+                          attempts=attempt, warning=f"The language model is unavailable ({str(e)[:80]}); showing the facts directly.",
+                          source="template")
+        check = verifier.check(text, facts, question, known)
+        if check.ok:
+            return Answer(f"{_prefix(facts)}\n{text}", verified=True, attempts=attempt)
+        feedback = ("\n\nYour previous answer contained items that are not in FACTS: "
+                    + "; ".join(check.problems) + ". Rewrite it using only FACTS, copying numbers exactly.")
+
+    cleaned, removed = verifier.clean(text, facts, question, known)
+    if not cleaned.strip():
+        cleaned = template_answer(facts)
+    return Answer(f"{_prefix(facts)}\n{cleaned}", verified=False, attempts=MAX_ATTEMPTS,
+                  warning="Some statements could not be verified against the data and were removed.",
+                  problems=check.problems if check else [], removed=removed)

@@ -25,12 +25,13 @@ joblib
 matplotlib
 seaborn
 plotly
-# NL layer + service (LLM SDK added after the provider is chosen)
+# NL layer + service (LLM: Gemini API, Gemma 4)
 pydantic>=2
 python-dotenv
 fastapi
 uvicorn
 httpx
+google-genai
 # dev
 pytest
 ipykernel
