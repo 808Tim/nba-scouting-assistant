@@ -70,7 +70,8 @@ def _card(r: pd.Series) -> dict:
     gp = r["gp"] or np.nan
     return {
         "player_id": int(r["player_id"]), "name": r["player_name"], "season": int(r["season"]),
-        "season_str": season_str(int(r["season"])), "team": r["team_abbreviation"], "position": r["position"],
+        "season_str": season_str(int(r["season"])), "team": r["team_abbreviation"],
+        "team_id": r["team_id"], "position": r["position"],  # traded players: the last team
         "age": r["age_feb1"], "gp": r["gp"], "mpg": r["mpg"], "ppg": r["pts"] / gp, "rpg": r["reb"] / gp,
         "apg": r["ast"] / gp, "bpm": r["br_bpm"], "ws": r["br_ws"], "salary": r["salary"],
         "salary_share": r["salary_pct_cap"],
@@ -197,7 +198,7 @@ def simulate(player_id: int | None = None, draft_pick: int | None = None, age: f
     return jsonable(res)
 
 
-def contract(player_id: int, contract_id: int | None = None) -> dict:
+def contract(player_id: int, contract_id: str | None = None) -> dict:
     res = p2_contract.check_contract(player_id, contract_id)
     c = data.contracts()
     res["contracts"] = c[c["player_id"] == player_id].sort_values("sign_season")[

@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+
+/* Fonts are self-hosted via @fontsource (no external requests). */
+@import '@fontsource/big-shoulders-display/600';
+@import '@fontsource/big-shoulders-display/800';
+@import '@fontsource/onest/400';
+@import '@fontsource/onest/500';
+@import '@fontsource/onest/600';
+
+/* Design tokens: "the arena after hours" (see team/C_product.md).
+   Tailwind 4 turns each --color-* into utilities like bg-arena, text-ball, border-glass-edge. */
+@theme {
+  --color-arena: #0e1116;        /* the dark hall */
+  --color-glass: #1a2029;        /* panel base, used with opacity + blur */
+  --color-glass-edge: #2a3240;   /* panel borders, court lines on dark */
+  --color-ball: #ff7a1a;         /* accent: the ball */
+  --color-maple: #c8924f;        /* hardwood, thin structural lines */
+  --color-good: #3fd08a;
+  --color-bad: #ff4d5e;
+  --color-ink: #e9edf2;          /* primary text */
+  --color-muted: #8a94a6;        /* secondary text */
+  /* SHAP bars: pushes the prediction up / down. Validated pair (dataviz validator, dark #161b23). */
+  --color-up: #f06a10;
+  --color-down: #5b9bff;
+
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --font-sans: 'Onest', system-ui, sans-serif;
+
+  --radius-panel: 18px;
+  --radius-chip: 999px;
+}
+
+html {
+  background: var(--color-arena);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1; /* equal-width digits: numbers line up in tables */
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+/* A glass panel floating over the court. */
+@utility panel {
+  background: color-mix(in srgb, var(--color-glass) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-glass-edge) 80%, transparent);
+  border-radius: var(--radius-panel);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+
+/* Scoreboard numbers. */
+@utility scoreboard {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 0.95;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ball);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
