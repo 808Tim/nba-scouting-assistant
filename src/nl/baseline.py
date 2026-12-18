@@ -1,0 +1,134 @@
+"""Keyword parser: the NL baseline (T6.7) and the offline parser of the mock client.
+
+Rules only, no LLM. Returns a dict for `schema.Query` (the same shape the LLM must produce),
+so it can be swapped in anywhere the LLM parse is used.
+"""
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+
+from unidecode import unidecode
+
+from src import data
+from src.config import LIVE_SEASON
+
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7,
+             "eighth": 8, "ninth": 9, "tenth": 10}
+_WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+            "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20}
+
+INTENT_RULES = [  # first match wins, order matters
+    ("explain", r"\bwhy\b|\bexplain|\breason|\bdrivers?\b|what (?:drives|makes)"),
+    ("simulate", r"\bdraft|\bprospect|\brookie|\bsimulat|\bpick\b|\bshould (?:we|i) (?:take|pick|draft)"),
+    ("contract", r"\bcontract|\bjustif|\bdeal\b|\bworth (?:the|his) (?:money|deal)|\bextension"),
+    ("similar", r"\bsimilar|\blike\b|\bcomparable|\bcomps?\b|\breplacement for|\balternatives? to"),
+    ("salary", r"\bfair (?:salary|pay|price)|\bworth\b|\boverpaid|\bunderpaid|\bdeserve|\bhow much should|\bsalary of\b|\bpaid\b"),
+    ("potential", r"\bpotential|\bfuture|\bwill (?:he|they)|\bbecome|\bdevelop|\bnext (?:two|2) (?:years|seasons)|\bstarter|\bceiling|\bgrow"),
+]
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", unidecode(s).lower().replace(".", "").replace("'", "").replace("-", " ")).strip()
+
+
+@lru_cache(maxsize=None)
+def _names() -> tuple[dict[str, str], dict[str, str]]:
+    """normalised full name -> name, and unique last name -> name (recent players only)."""
+    p = data.players()
+    full = {_norm(n): n for n in p["name"]}
+    recent = p[p["last_season"] >= LIVE_SEASON - 3]
+    last: dict[str, list[str]] = {}
+    for n in recent["name"]:
+        last.setdefault(_norm(n).split()[-1], []).append(n)
+    unique_last = {k: v[0] for k, v in last.items() if len(v) == 1 and len(k) > 3}
+    return full, unique_last
+
+
+def find_player(question: str) -> str | None:
+    """Longest full player name in the question, else a unique recent last name."""
+    q = f" {_norm(question)} "
+    full, last = _names()
+    hits = [n for k, n in full.items() if f" {k} " in q]
+    if hits:
+        return max(hits, key=len)
+    for k, n in last.items():
+        if f" {k} " in q or f" {k}s " in q:
+            return n
+    return None
+
+
+def _num(s: str) -> float:
+    return float(_WORDNUM.get(s, s) if s in _WORDNUM else s.replace(",", ""))
+
+
+def parse_dict(question: str) -> dict:
+    q = question.lower()
+    intent = next((name for name, rx in INTENT_RULES if re.search(rx, q)), "search")
+    out: dict = {"intent": intent}
+
+    player = find_player(question)
+    if player and intent != "search":
+        out["player"] = player
+    elif player and intent == "search":
+        out["intent"] = intent = "potential"  # "tell me about X" with no other cue
+        out["player"] = player
+
+    if re.search(r"\bguards?\b|\bpoint guards?\b|\bshooting guards?\b|\bpg\b|\bsg\b", q):
+        out["position"] = "G"
+    elif re.search(r"\bcent(?:er|re)s?\b|\bbigs?\b|\bbig men\b", q):
+        out["position"] = "C"
+    elif re.search(r"\bforwards?\b|\bwings?\b", q):
+        out["position"] = "F"
+
+    if m := re.search(r"(?:under|younger than|below|less than) (\d{2})(?: years)?(?! ?(?:m|million|k)\b)", q):
+        if not re.search(rf"(?:under|younger than|below|less than) {m.group(1)} ?(?:m\b|million|\$)", q):
+            out["age_max"] = int(m.group(1)) - 1
+    if m := re.search(r"(\d{2}) (?:or|and) (?:younger|under)", q):
+        out["age_max"] = int(m.group(1))
+    if m := re.search(r"(?:over|older than|above) (\d{2})(?! ?(?:m|million|k)\b)", q):
+        if not re.search(rf"(?:over|older than|above) {m.group(1)} ?(?:m\b|million|\$)", q):
+            out["age_min"] = int(m.group(1)) + 1
+
+    money = r"\$? ?(\d+(?:\.\d+)?) ?(?:m\b|mm\b|million|mil\b)"
+    if m := re.search(rf"(?:under|less than|below|cheaper than|at most|up to|max(?:imum)?) {money}", q):
+        out["salary_max_musd"] = float(m.group(1))
+    if m := re.search(rf"(?:over|more than|above|at least) {money}", q):
+        out["salary_min_musd"] = float(m.group(1))
+
+    if m := re.search(r"\btop (\d+|" + "|".join(_WORDNUM) + r")\b", q):
+        n = int(_num(m.group(1)))
+        out["k" if intent == "similar" else "limit"] = min(n, 20 if intent == "similar" else 25)
+    elif m := re.search(r"\b(\d+|" + "|".join(_WORDNUM) + r") (?:players|guards|forwards|centers|names|similar|options)", q):
+        n = int(_num(m.group(1)))
+        out["k" if intent == "similar" else "limit"] = min(n, 20 if intent == "similar" else 25)
+
+    if intent == "search":
+        if re.search(r"undervalued|underpaid|bargain|best value for|cheap.*good", q):
+            out["rank_by"] = "fair_gap"
+        elif re.search(r"potential|upside|prospects?|young talent|future", q):
+            out["rank_by"] = "potential"
+        elif re.search(r"cheapest|lowest paid", q):
+            out["rank_by"] = "salary"
+        elif re.search(r"\bbpm\b|best players|most impact", q):
+            out["rank_by"] = "bpm"
+    if intent == "similar" and re.search(r"cheaper|less expensive|for less|lower salary|budget", q):
+        out["cheaper_than"] = True
+
+    if intent == "simulate":
+        if m := re.search(r"(?:pick|#|no\.?|number) ?(\d{1,2})\b|(\d{1,2})(?:st|nd|rd|th) (?:overall )?pick", q):
+            out["draft_pick"] = int(m.group(1) or m.group(2))
+        elif m := re.search(r"\b(" + "|".join(_ORDINALS) + r") (?:overall )?pick", q):
+            out["draft_pick"] = _ORDINALS[m.group(1)]
+        if m := re.search(r"(\d{2}(?:\.\d)?)[- ]year[- ]old|\bage (\d{2}(?:\.\d)?)|aged (\d{2}(?:\.\d)?)", q):
+            out["rookie_age"] = float(next(g for g in m.groups() if g))
+        if "player" not in out and "draft_pick" not in out:
+            out["draft_pick"] = 10  # a generic lottery prospect
+
+    if intent == "explain":
+        out["model"] = "salary" if re.search(r"salary|paid|worth|contract|money", q) else "potential"
+
+    if m := re.search(r"\b(20\d{2})[-/](\d{2})\b", q):
+        key = "contract_season" if intent == "contract" else "season"
+        out[key] = int(m.group(1))
+    return out
