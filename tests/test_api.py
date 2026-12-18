@@ -98,3 +98,10 @@ def test_ask_rate_limit(offline, monkeypatch):
     monkeypatch.setattr(offline, "ASK_PER_MINUTE", 2)
     codes = [client.post("/ask", json={"question": "best guards"}).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_search_returns_the_whole_season_for_the_players_table():
+    r = client.get("/search", params={"limit": 600})
+    assert r.status_code == 200
+    assert r.json()["count"] > 50
+    assert client.get("/search", params={"limit": 601}).status_code == 422
