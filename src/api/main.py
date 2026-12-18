@@ -76,7 +76,7 @@ def search(position: Literal["G", "F", "C"] | None = None,
            salary_max: float | None = Query(None, ge=0, description="USD"),
            archetype: str | None = None,
            sort: Literal["value", "potential", "bpm", "salary", "fair_gap"] = "value",
-           limit: int = Query(10, ge=1, le=50), season: int | None = None) -> dict:
+           limit: int = Query(10, ge=1, le=600), season: int | None = None) -> dict:
     """Ranked shortlist with value index (M4), potential (M2) and fair salary (M3)."""
     return store.search(position, age_min, age_max, salary_min, salary_max, archetype, sort, limit, season)
 

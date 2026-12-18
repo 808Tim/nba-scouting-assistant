@@ -128,3 +128,13 @@ def test_baseline_finds_name_before_punctuation():
     from src.nl import baseline
     assert baseline.find_player("What is the potential of Victor Wembanyama?") == "Victor Wembanyama"
     assert baseline.find_player("Is Wembanyama, the rookie, good?") == "Victor Wembanyama"
+
+
+def test_baseline_possessive_and_group_questions():
+    from src.nl import baseline
+    assert baseline.find_player("Is Jaren Jackson Jr.'s contract justified?") == "Jaren Jackson Jr."
+    q = baseline.parse_dict("Which forwards under 23 have the highest potential?")
+    assert q["intent"] == "search" and q["rank_by"] == "potential" and q["position"] == "F"
+    q = baseline.parse_dict("Most underpaid guards this season")
+    assert q["intent"] == "search" and q["rank_by"] == "fair_gap"
+    assert baseline.parse_dict("What is Chet Holmgren's potential?")["intent"] == "potential"

@@ -48,7 +48,7 @@ def _names() -> tuple[dict[str, str], dict[str, str]]:
 
 def find_player(question: str) -> str | None:
     """Longest full player name in the question, else a unique recent last name."""
-    q = f" {_norm(question)} "
+    q = f" {_norm(re.sub(r"['’]s\b", '', question))} "  # "Jr.'s" -> "Jr", not "Jrs"
     full, last = _names()
     hits = [n for k, n in full.items() if f" {k} " in q]
     if hits:
@@ -74,6 +74,10 @@ def parse_dict(question: str) -> dict:
     elif player and intent == "search":
         out["intent"] = intent = "potential"  # "tell me about X" with no other cue
         out["player"] = player
+    elif not player and intent in ("potential", "salary") and re.search(
+            r"\bguards?\b|\bforwards?\b|\bcent(?:er|re)s?\b|\bplayers\b|\bwho\b|\bwhich\b|\bmost\b|\bbest\b", q):
+        # "which forwards have the highest potential", "most underpaid guards": a ranked list, not one player
+        out["intent"] = intent = "search"
 
     if re.search(r"\bguards?\b|\bpoint guards?\b|\bshooting guards?\b|\bpg\b|\bsg\b", q):
         out["position"] = "G"
