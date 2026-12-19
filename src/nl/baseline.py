@@ -156,3 +156,13 @@ def on_topic(question: str) -> bool:
         return True
     return any(k != "intent" for k in parse_dict(question))
 
+
+_FOLLOW_UP = re.compile(
+    r"^(?:and|or|but|also|only|just|same|now|then|instead|what about|how about|what if)\b"
+    r"|\b(?:he|him|his|they|them|their|that one|those|these|instead|same|younger|older|cheaper|more|fewer|less)\b")
+
+
+def follow_up(question: str) -> bool:
+    """Does this read as a follow-up to the previous question ("and under 25?", "what about his salary")?"""
+    return bool(_FOLLOW_UP.search(question.lower().strip()))
+
