@@ -7,19 +7,25 @@
 @import '@fontsource/onest/500';
 @import '@fontsource/onest/600';
 
-/* Design tokens: "the arena after hours" (see team/C_product.md).
-   Tailwind 4 turns each --color-* into utilities like bg-arena, text-ball, border-glass-edge. */
+/* Design tokens. Two themes: "arena at night" (dark, default) and "daytime arena" (light).
+   Tailwind 4 turns each --color-* into utilities (bg-arena, text-ball, border-glass-edge...) that
+   read the variable, so a theme only has to redefine the variables. The theme is set on <html>
+   (data-theme, see lib/theme.ts); any element can force one for its subtree with data-theme too
+   (the broadcast panel on Compare stays dark in both). */
 @theme {
-  --color-arena: #0e1116;        /* the dark hall */
-  --color-glass: #1a2029;        /* panel base, used with opacity + blur */
-  --color-glass-edge: #2a3240;   /* panel borders, court lines on dark */
+  --color-arena: #0e1116;        /* page background */
+  --color-glass: #1a2029;        /* surface */
+  --color-glass-edge: #2a3240;   /* borders, grid lines */
   --color-ball: #ff7a1a;         /* accent: the ball */
-  --color-maple: #c8924f;        /* hardwood, thin structural lines */
+  --color-on-ball: #0e1116;      /* text on the accent */
+  --color-maple: #c8924f;        /* hardwood */
   --color-good: #3fd08a;
   --color-bad: #ff4d5e;
   --color-ink: #e9edf2;          /* primary text */
   --color-muted: #8a94a6;        /* secondary text */
-  /* SHAP bars: pushes the prediction up / down. Validated pair (dataviz validator, dark #161b23). */
+  --color-fg: #ffffff;           /* thin fills and lines: fg/5, border-fg/10 (white on dark, ink on light) */
+  --color-sink: #000000;         /* recessed wells (the nav pill) */
+  /* Two series / SHAP up-down. Validated pairs (dataviz validator): dark on #161b23, light on #fff. */
   --color-up: #f06a10;
   --color-down: #5b9bff;
 
@@ -28,6 +34,94 @@
 
   --radius-panel: 18px;
   --radius-chip: 999px;
+}
+
+/* Surfaces that are not single colours. */
+:root,
+[data-theme='dark'] {
+  --panel-bg: rgb(22 27 35 / 0.82);
+  --panel-border: rgb(255 255 255 / 0.06);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  --sheen-top: rgb(255 255 255 / 0.08);
+  --sheen-bottom: rgb(255 255 255 / 0.03);
+  --edge-hi: rgb(255 255 255 / 0.34);
+  --edge-mid: rgb(255 255 255 / 0.07);
+  --edge-lo: rgb(255 255 255 / 0.03);
+  --edge-end: rgb(255 255 255 / 0.18);
+  --float-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.7);
+  --menu-bg: rgb(24 29 38 / 0.92);
+  --well-bg: rgb(13 16 21 / 0.94);
+  /* the Compare face-off stage */
+  --stage: #0b0e13;
+  --stage-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.9);
+  --well-shadow: 0 24px 50px -22px rgb(0 0 0 / 0.9);
+  --scroll-thumb: rgb(255 255 255 / 0.18);
+  /* behind the title on the Ask court */
+  --hero-scrim: radial-gradient(ellipse 85% 110% at 0% 100%, rgb(14 17 22 / 0.96) 0%, rgb(14 17 22 / 0.75) 40%, transparent 75%);
+  --body-glow:
+    radial-gradient(900px 520px at 12% -8%, rgb(255 122 26 / 0.11), transparent 65%),
+    radial-gradient(760px 520px at 96% 12%, rgb(91 155 255 / 0.07), transparent 65%),
+    radial-gradient(1100px 640px at 55% 108%, rgb(200 146 79 / 0.08), transparent 65%);
+  color-scheme: dark;
+}
+[data-theme='dark'] {
+  --color-arena: #0e1116;
+  --color-glass: #1a2029;
+  --color-glass-edge: #2a3240;
+  --color-ball: #ff7a1a;
+  --color-on-ball: #0e1116;
+  --color-maple: #c8924f;
+  --color-good: #3fd08a;
+  --color-bad: #ff4d5e;
+  --color-ink: #e9edf2;
+  --color-muted: #8a94a6;
+  --color-fg: #ffffff;
+  --color-sink: #000000;
+  --color-up: #f06a10;
+  --color-down: #5b9bff;
+  color: var(--color-ink);
+}
+/* Daytime arena: the house lights are on. Cool light grey hall, white cards, deep ink. */
+[data-theme='light'] {
+  --color-arena: #eef1f5;
+  --color-glass: #ffffff;
+  --color-glass-edge: #d5dbe4;
+  --color-ball: #e0600b;
+  --color-on-ball: #ffffff;
+  --color-maple: #c27b2a;
+  --color-good: #17935a;
+  --color-bad: #d6334a;
+  --color-ink: #141a23;
+  --color-muted: #5d677a;
+  --color-fg: #18222f;
+  --color-sink: #7c8aa0;
+  --color-up: #e0600b;
+  --color-down: #2f6fe0;
+  --panel-bg: rgb(255 255 255 / 0.86);
+  --panel-border: rgb(24 34 47 / 0.08);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 10px 30px -18px rgb(30 45 70 / 0.35);
+  --sheen-top: rgb(255 255 255 / 0.7);
+  --sheen-bottom: rgb(255 255 255 / 0.35);
+  --edge-hi: rgb(255 255 255 / 0.95);
+  --edge-mid: rgb(24 34 47 / 0.08);
+  --edge-lo: rgb(24 34 47 / 0.05);
+  --edge-end: rgb(24 34 47 / 0.12);
+  --float-shadow: 0 16px 36px -18px rgb(30 45 70 / 0.35);
+  --menu-bg: rgb(255 255 255 / 0.95);
+  --well-bg: rgb(255 255 255 / 0.96);
+  --stage: #ffffff;
+  --stage-shadow: 0 24px 50px -30px rgb(30 40 60 / 0.35);
+  --well-shadow: 0 20px 44px -22px rgb(30 45 70 / 0.45);
+  --scroll-thumb: rgb(24 34 47 / 0.22);
+  /* the lit court is busy behind dark text: a wider, denser veil of the hall colour */
+  --hero-scrim:
+    linear-gradient(90deg, rgb(238 241 245 / 0.94) 0%, rgb(238 241 245 / 0.82) 42%, rgb(238 241 245 / 0.25) 62%, transparent 78%);
+  --body-glow:
+    radial-gradient(900px 520px at 12% -8%, rgb(255 122 26 / 0.1), transparent 65%),
+    radial-gradient(760px 520px at 96% 12%, rgb(47 111 224 / 0.08), transparent 65%),
+    radial-gradient(1100px 640px at 55% 108%, rgb(176 122 60 / 0.08), transparent 65%);
+  color-scheme: light;
+  color: var(--color-ink);
 }
 
 @layer base {
@@ -42,23 +136,16 @@
   body {
     margin: 0;
     min-height: 100vh;
-    /* Arena lights in the dark: soft glows that the liquid glass (header, ask bar) picks up.
+    /* Arena lights: soft glows that the glass (header, ask bar) picks up.
        Fixed, so they stay put while the page scrolls under the glass. */
-    background:
-      radial-gradient(900px 520px at 12% -8%, rgb(255 122 26 / 0.11), transparent 65%),
-      radial-gradient(760px 520px at 96% 12%, rgb(91 155 255 / 0.07), transparent 65%),
-      radial-gradient(1100px 640px at 55% 108%, rgb(200 146 79 / 0.08), transparent 65%),
-      var(--color-arena);
+    background: var(--body-glow), var(--color-arena);
     background-attachment: fixed;
   }
 
   /* Scrollbars: a thin rounded thumb on a clear track, instead of the system's grey bar. */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
-  }
-  *:hover {
-    scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+    scrollbar-color: var(--scroll-thumb) transparent;
   }
   ::-webkit-scrollbar {
     width: 10px;
@@ -70,10 +157,10 @@
   ::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
     border-radius: 999px;
-    background: rgb(255 255 255 / 0.18) padding-box;
+    background: var(--scroll-thumb) padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(255 122 26 / 0.6);
+    background-color: color-mix(in oklab, var(--color-ball) 60%, transparent);
   }
   ::-webkit-scrollbar-corner {
     background: transparent;
@@ -86,62 +173,55 @@
   }
 }
 
-/* Content card: a calm dark surface. Most of the page is made of these. */
+/* Content card: a calm surface. Most of the page is made of these. */
 @utility panel {
-  border: 1px solid rgb(255 255 255 / 0.06);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  background: rgb(22 27 35 / 0.82);
+  background: var(--panel-bg);
   backdrop-filter: blur(12px);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.04),
-    0 12px 32px -16px rgb(0 0 0 / 0.6);
+  box-shadow: var(--panel-shadow);
 }
 
-/* Liquid glass, only for what floats over other content (header, ask bar, floating bars):
-   a light translucent fill that blurs and saturates what is behind it, with a specular edge
+/* Liquid glass, only for what floats over other content (ask bar, floating bars):
+   a translucent fill that blurs and saturates what is behind it, with a specular edge
    (bright top-left, fading) drawn by a second background in the border box. */
 @utility liquid {
   border: 1px solid transparent;
   border-radius: var(--radius-panel);
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.03)) padding-box,
-    linear-gradient(140deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.07) 30%, rgb(255 255 255 / 0.03) 65%, rgb(255 255 255 / 0.18)) border-box;
+    linear-gradient(180deg, var(--sheen-top), var(--sheen-bottom)) padding-box,
+    linear-gradient(140deg, var(--edge-hi), var(--edge-mid) 30%, var(--edge-lo) 65%, var(--edge-end)) border-box;
   backdrop-filter: blur(24px) saturate(1.7);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.1),
-    0 18px 40px -18px rgb(0 0 0 / 0.7);
+  box-shadow: inset 0 1px 0 var(--edge-mid), var(--float-shadow);
 }
 
-/* The header's glass: the same, but clearer, so the page shows through more. */
+/* The header's glass: no tint, a heavy blur turns whatever passes beneath into soft colour. */
 @utility liquid-thin {
   border: 1px solid transparent;
   border-radius: var(--radius-panel);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 18px 40px -16px rgb(0 0 0 / 0.75);
-  /* no tint: a heavy blur alone turns whatever passes beneath into soft colour */
+  box-shadow: inset 0 1px 0 var(--edge-mid), var(--float-shadow);
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02)) padding-box,
-    linear-gradient(140deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.06) 30%, rgb(255 255 255 / 0.02) 65%, rgb(255 255 255 / 0.15)) border-box;
+    linear-gradient(180deg, var(--sheen-top), var(--sheen-bottom)) padding-box,
+    linear-gradient(140deg, var(--edge-hi), var(--edge-mid) 30%, var(--edge-lo) 65%, var(--edge-end)) border-box;
   backdrop-filter: blur(64px) saturate(1.6);
 }
 
 /* Dense glass for menus over content: still blurred, but opaque enough to read. */
 @utility menu {
-  background: rgb(24 29 38 / 0.92);
-  border: 1px solid rgb(255 255 255 / 0.1);
+  background: var(--menu-bg);
+  border: 1px solid color-mix(in oklab, var(--color-fg) 10%, transparent);
   border-radius: 16px;
   backdrop-filter: blur(24px) saturate(1.6);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 22px 48px -12px rgb(0 0 0 / 0.75);
+  box-shadow: inset 0 1px 0 var(--edge-mid), var(--float-shadow);
 }
 
 /* Quiet field for chips, inputs and selects on a card. */
 @utility glass {
-  background: rgb(255 255 255 / 0.04);
-  border: 1px solid rgb(255 255 255 / 0.09);
+  background: color-mix(in oklab, var(--color-fg) 4%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-fg) 10%, transparent);
 }
 
-/* Dark checkbox: an empty square that fills with the accent and a tick when checked. */
+/* Checkbox: an empty square that fills with the accent and a tick when checked. */
 @utility check {
   appearance: none;
   width: 1rem;
@@ -157,7 +237,7 @@
   &:checked {
     background-color: var(--color-ball);
     border-color: var(--color-ball);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5 4.8 9 10 3' fill='none' stroke='%230e1116' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5 4.8 9 10 3' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 }
 
@@ -167,6 +247,16 @@
   font-weight: 800;
   letter-spacing: 0.01em;
   line-height: 0.95;
+}
+
+/* Light theme: the active-tab lens is a white pebble on the grey pill. */
+[data-theme='light'] .lens {
+  background:
+    linear-gradient(180deg, #ffffff, rgb(255 255 255 / 0.85)) padding-box,
+    linear-gradient(150deg, #ffffff, rgb(24 34 47 / 0.08) 50%, rgb(24 34 47 / 0.16)) border-box;
+  box-shadow:
+    inset 0 -6px 10px -7px color-mix(in oklab, var(--color-ball) 40%, transparent),
+    0 4px 12px -4px rgb(30 45 70 / 0.35);
 }
 
 /* The ask box: a dark well with a light running round its edge, like a scoreboard ribbon.
@@ -184,11 +274,11 @@
     isolation: isolate;
     border-radius: 26px;
     background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 60%),
-      rgb(13 16 21 / 0.94);
+      linear-gradient(180deg, color-mix(in oklab, var(--color-fg) 3.5%, transparent), transparent 60%),
+      var(--well-bg);
     box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.07),
-      0 24px 50px -22px rgb(0 0 0 / 0.9);
+      inset 0 0 0 1px color-mix(in oklab, var(--color-fg) 8%, transparent),
+      var(--well-shadow);
     backdrop-filter: blur(18px);
   }
   .beam::before,
@@ -202,10 +292,10 @@
     background: conic-gradient(
       from var(--beam),
       transparent 0deg 200deg,
-      rgb(91 155 255 / 0.55) 250deg,
+      color-mix(in oklab, var(--color-down) 55%, transparent) 250deg,
       var(--color-maple) 290deg,
       var(--color-ball) 325deg,
-      #ffd9b0 342deg,
+      color-mix(in oklab, var(--color-ball) 45%, #fff) 342deg,
       transparent 360deg
     );
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -238,17 +328,17 @@
       linear-gradient(150deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.08) 38%, rgb(255 255 255 / 0.03) 62%, rgb(255 255 255 / 0.32)) border-box;
     box-shadow:
       inset 0 1px 1px rgb(255 255 255 / 0.28),
-      inset 0 -7px 12px -7px rgb(255 122 26 / 0.45),
+      inset 0 -7px 12px -7px color-mix(in oklab, var(--color-ball) 45%, transparent),
       0 6px 16px -6px rgb(0 0 0 / 0.8);
     backdrop-filter: blur(4px) saturate(1.8) brightness(1.2);
   }
 
   /* Chart lines with a faint glow of their own colour. */
   .glow-a .recharts-line-curve {
-    filter: drop-shadow(0 0 5px rgb(240 106 16 / 0.6));
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--color-up) 60%, transparent));
   }
   .glow-b .recharts-line-curve {
-    filter: drop-shadow(0 0 5px rgb(91 155 255 / 0.6));
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--color-down) 60%, transparent));
   }
 
   /* Rows just added by "Show more": they light up and settle. */
@@ -276,7 +366,7 @@
 @keyframes row-in {
   0% {
     opacity: 0;
-    background-color: rgb(255 122 26 / 0.16);
+    background-color: color-mix(in oklab, var(--color-ball) 16%, transparent);
   }
   15% {
     opacity: 1;

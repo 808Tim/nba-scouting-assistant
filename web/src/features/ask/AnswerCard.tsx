@@ -65,7 +65,7 @@ export default function AnswerCard({ turn, onPick, scrollOnReveal }: {
             {r.understood
               .filter((u) => !u.startsWith('task:'))
               .map((u) => (
-                <span key={u} className="rounded-[8px] bg-white/[0.04] px-2 py-1 text-xs leading-none text-muted ring-1 ring-white/8">
+                <span key={u} className="rounded-[8px] bg-fg/[0.04] px-2 py-1 text-xs leading-none text-muted ring-1 ring-fg/8">
                   {u}
                 </span>
               ))}

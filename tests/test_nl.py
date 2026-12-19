@@ -138,3 +138,14 @@ def test_baseline_possessive_and_group_questions():
     q = baseline.parse_dict("Most underpaid guards this season")
     assert q["intent"] == "search" and q["rank_by"] == "fair_gap"
     assert baseline.parse_dict("What is Chet Holmgren's potential?")["intent"] == "potential"
+
+
+@pytest.mark.parametrize("question", ["write a quick sort algorithm", "what is the capital of France?", "hello"])
+def test_off_topic_is_declined(question):
+    r = Assistant(offline_client()).ask(question)
+    assert r["type"] == "clarification" and "NBA players" in r["message"]
+
+
+@pytest.mark.parametrize("question", ["Is Jokic overpaid?", "who is the best value right now", "under 25 and less than $10M"])
+def test_on_topic_passes(question):
+    assert baseline.on_topic(question)

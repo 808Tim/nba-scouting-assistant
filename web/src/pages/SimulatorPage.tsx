@@ -47,7 +47,7 @@ export default function SimulatorPage() {
               role="tab"
               aria-selected={mode === m}
               onClick={() => set({ mode: m === 'player' ? null : m })}
-              className={`rounded-chip px-4 py-1.5 text-sm transition-colors ${mode === m ? 'bg-white/12 text-ink ring-1 ring-white/15' : 'text-muted hover:text-ink'}`}
+              className={`rounded-chip px-4 py-1.5 text-sm transition-colors ${mode === m ? 'bg-fg/12 text-ink ring-1 ring-fg/15' : 'text-muted hover:text-ink'}`}
             >
               {label}
             </button>
@@ -106,14 +106,14 @@ function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }
               title="Box plus-minus by season"
               note={
                 ahead > 0
-                  ? `Seasons from ${seasonStr(LIVE_SEASON)} on are still ahead: the band shows what is likely. White dots are his real seasons so far.`
-                  : 'All five seasons are played: the white dots show how his real career compares with the projection.'
+                  ? `Seasons from ${seasonStr(LIVE_SEASON)} on are still ahead: the band shows what is likely. The round dots are his real seasons so far.`
+                  : 'All five seasons are played: the round dots show how his real career compares with the projection.'
               }
               action={<Legend actual={actualBpm?.some((v) => v != null) ?? false} />}
             >
               <SimFanChart years={sim.data.years} labels={labels} actual={actualBpm} />
             </Section>
-            <Section title="Salary path" note="Fair salary for the typical outcome, at today's cap. White dots are his real salary.">
+            <Section title="Salary path" note="Fair salary for the typical outcome, at today's cap. The round dots are his real salary.">
               <SimSalaryChart years={sim.data.years} labels={labels} actual={actualPay} />
             </Section>
             <YearTable r={sim.data} labels={labels} />
@@ -159,7 +159,7 @@ function Legend({ actual }: { actual: boolean }) {
 function Summary({ r }: { r: SimulateResult }) {
   const take = r.verdict === 'TAKE'
   return (
-    <div className="space-y-4 border-t border-white/10 pt-5">
+    <div className="space-y-4 border-t border-fg/10 pt-5">
       <div className="flex items-center gap-3">
         <span className={`scoreboard text-5xl ${take ? 'text-good' : 'text-bad'}`}>{take ? 'Take' : 'Pass'}</span>
         <Verdict ok={take}>{take ? 'Worth the pick' : 'Too risky'}</Verdict>
@@ -193,7 +193,7 @@ function YearTable({ r, labels }: { r: SimulateResult; labels?: string[] }) {
           </thead>
           <tbody>
             {r.years.map((y, i) => (
-              <tr key={y.year} className="border-t border-white/8">
+              <tr key={y.year} className="border-t border-fg/8">
                 <td className="py-2">{labels?.[i] ?? `Year ${y.year}`}</td>
                 <td className="py-2 text-right tabular-nums text-ink/75">{signed(y.bpm_p10)}</td>
                 <td className="py-2 text-right font-semibold tabular-nums">{signed(y.bpm_p50)}</td>

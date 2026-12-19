@@ -21,6 +21,7 @@ import {
 import type { Card, SimYear } from '../../api/types'
 import { ChartTooltip } from '../../components/ui'
 import { SERIES, axis } from '../../lib/chartTheme'
+import { useTheme } from '../../lib/theme'
 import { age, money, num, pct, signed } from '../../lib/format'
 
 const REPLACEMENT_BPM = -2
@@ -29,9 +30,9 @@ const grid = <CartesianGrid stroke="var(--color-glass-edge)" strokeOpacity={0.45
 
 // Look: "soft glow". Fills fade towards the axis, lines carry a faint glow (CSS classes glow-a/glow-b
 // in index.css), the latest season is the brightest bar, and the last value is written next to it.
-const MAPLE = '#c8924f'
-const lineCursor = { stroke: 'rgb(255 255 255 / 0.22)', strokeWidth: 1 }
-const barCursor = { fill: 'rgb(255 255 255 / 0.035)', radius: 6 }
+const MAPLE = 'var(--color-maple)'
+const lineCursor = { stroke: 'color-mix(in oklab, var(--color-fg) 22%, transparent)', strokeWidth: 1 }
+const barCursor = { fill: 'color-mix(in oklab, var(--color-fg) 4%, transparent)', radius: 6 }
 
 /** Unique ids for this chart's gradients (several charts share a page). */
 function useIds<const K extends string>(...names: K[]): Record<K, string> {
@@ -51,11 +52,24 @@ function Fade({ id, color, top, bottom }: { id: string; color: string; top: numb
 
 /** Bar fills: ordinary seasons, the latest one, and the bar under the pointer. */
 function BarFades({ ids }: { ids: { bar: string; last: string; hot: string } }) {
+  // Dark: maple bars glow and fade into the night. Light: a fade into white reads as washed-out
+  // beige, so past seasons are quiet slate and the latest season is the one orange bar.
+  const light = useTheme() === 'light'
   return (
     <defs>
-      <Fade id={ids.bar} color={MAPLE} top={0.7} bottom={0.14} />
-      <Fade id={ids.last} color={MAPLE} top={1} bottom={0.35} />
-      <Fade id={ids.hot} color="#e8b475" top={1} bottom={0.45} />
+      {light ? (
+        <>
+          <Fade id={ids.bar} color="#b9c2ce" top={0.9} bottom={0.7} />
+          <Fade id={ids.last} color="var(--color-ball)" top={1} bottom={0.85} />
+          <Fade id={ids.hot} color="color-mix(in oklab, var(--color-ball) 85%, #000)" top={1} bottom={0.9} />
+        </>
+      ) : (
+        <>
+          <Fade id={ids.bar} color={MAPLE} top={0.7} bottom={0.14} />
+          <Fade id={ids.last} color={MAPLE} top={1} bottom={0.35} />
+          <Fade id={ids.hot} color="color-mix(in oklab, var(--color-maple) 70%, #fff)" top={1} bottom={0.45} />
+        </>
+      )}
     </defs>
   )
 }
@@ -160,7 +174,7 @@ export function CareerSalaryChart({ career }: { career: Card[] }) {
 }
 
 /** Draft scenarios: median BPM by year with the 10th-90th percentile band of similar draftees.
- *  `labels` replaces "Year n" (e.g. with seasons); `actual` adds the player's real BPM as white dots. */
+ *  `labels` replaces "Year n" (e.g. with seasons); `actual` adds the player's real BPM as dots in the text colour. */
 export function SimFanChart({ years, height = 280, labels, actual }: {
   years: SimYear[]
   height?: number

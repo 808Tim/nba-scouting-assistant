@@ -6,7 +6,8 @@ import { PlayerPicker } from '../components/PlayerSearch'
 import TeamLogo from '../components/TeamLogo'
 import { Section } from '../components/ui'
 import { CompareByAgeChart } from '../features/charts/Charts'
-import { SERIES } from '../lib/chartTheme'
+import { SERIES, SERIES_HEX } from '../lib/chartTheme'
+import { useTheme } from '../lib/theme'
 import { age, money, num, pct, signed } from '../lib/format'
 import { teamColor } from '../lib/teams'
 
@@ -122,9 +123,9 @@ function FaceOff({ a, b, loadingA, loadingB, onPick }: {
   loadingB: boolean
   onPick: (key: 'a' | 'b', id: number | null) => void
 }) {
-  const ca = teamColor(a.profile?.current.team, SERIES[0])
-  let cb = teamColor(b.profile?.current.team, SERIES[1])
-  if (a.profile && b.profile && cb === ca) cb = SERIES[1] // teammates: keep the halves apart
+  const ca = teamColor(a.profile?.current.team, SERIES_HEX[0])
+  let cb = teamColor(b.profile?.current.team, SERIES_HEX[1])
+  if (a.profile && b.profile && cb === ca) cb = SERIES_HEX[1] // teammates: keep the halves apart
   const both = a.profile && b.profile
   const wins = { a: 0, b: 0 }
   if (both) for (const m of METRICS) {
@@ -132,13 +133,13 @@ function FaceOff({ a, b, loadingA, loadingB, onPick }: {
     if (w) wins[w]++
   }
   return (
-    <section className="relative overflow-hidden rounded-[22px] border border-white/8 bg-[#0b0e13] shadow-[0_30px_60px_-30px_rgb(0_0_0/0.9)]">
+    <section className="relative overflow-hidden rounded-[22px] border border-fg/8 bg-[var(--stage)] shadow-[var(--stage-shadow)]">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Half side={a} color={ca} series={SERIES[0]} loading={loadingA} onPick={(id) => onPick('a', id)} align="left" />
         <Half side={b} color={cb} series={SERIES[1]} loading={loadingB} onPick={(id) => onPick('b', id)} align="right" />
       </div>
       {/* the seam between the halves */}
-      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-white/25 to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-fg/25 to-transparent" />
       <Scoreboard a={both ? wins.a : null} b={both ? wins.b : null} total={METRICS.filter((m) => m.better).length} />
     </section>
   )
@@ -154,20 +155,21 @@ function Half({ side, color, series, loading, onPick, align }: {
 }) {
   const p = side.profile
   const right = align === 'right'
+  const light = useTheme() === 'light'
   return (
     <div className={`relative flex min-h-[360px] min-w-0 flex-col sm:min-h-[440px] ${right ? 'items-end text-right' : ''}`}>
       {/* team colour rising from the outer bottom corner, plus faint broadcast scan lines */}
       <div
         className="absolute inset-0 transition-[background] duration-700"
         style={{
-          background: `radial-gradient(120% 95% at ${right ? '100%' : '0%'} 100%, ${color}${p ? 'b3' : '26'} 0%, ${color}${p ? '3d' : '0d'} 45%, transparent 75%)`,
+          background: `radial-gradient(120% 95% at ${right ? '100%' : '0%'} 100%, ${color}${p ? (light ? '73' : 'b3') : '26'} 0%, ${color}${p ? (light ? '26' : '3d') : '0d'} 45%, transparent 75%)`,
         }}
       />
-      <div className="absolute inset-0 opacity-[0.07] [background:repeating-linear-gradient(0deg,#fff_0_1px,transparent_1px_4px)]" />
+      <div className="absolute inset-0 opacity-[0.07] [background:repeating-linear-gradient(0deg,var(--color-fg)_0_1px,transparent_1px_4px)] [[data-theme=light]_&]:opacity-[0.035]" />
       {p && (
         <span
           aria-hidden
-          className={`scoreboard pointer-events-none absolute top-4 text-[clamp(5rem,14vw,12rem)] text-white/[0.06] ${right ? 'left-6' : 'right-6'}`}
+          className={`scoreboard pointer-events-none absolute top-4 text-[clamp(5rem,14vw,12rem)] text-fg/[0.06] ${right ? 'left-6' : 'right-6'}`}
         >
           {p.current.team}
         </span>
@@ -181,13 +183,13 @@ function Half({ side, color, series, loading, onPick, align }: {
 
       {/* the photo, shoulders up, standing on the bottom edge and facing the middle */}
       <div className={`absolute bottom-0 h-[74%] w-[min(100%,30rem)] ${right ? 'right-0 sm:right-[6%]' : 'left-0 sm:left-[6%]'}`}>
-        {loading && <div className="h-full w-full animate-pulse rounded-t-full bg-white/5" />}
+        {loading && <div className="h-full w-full animate-pulse rounded-t-full bg-fg/5" />}
         {p ? (
           <img
             key={p.player_id}
             src={headshotUrl(p.player_id)}
             alt=""
-            className={`h-full w-full object-contain object-bottom drop-shadow-[0_10px_30px_rgb(0_0_0/0.6)] ${right ? '-scale-x-100' : ''}`}
+            className={`h-full w-full object-contain object-bottom drop-shadow-[0_10px_30px_rgb(0_0_0/0.6)] [[data-theme=light]_&]:drop-shadow-[0_10px_24px_rgb(30_40_60/0.25)] ${right ? '-scale-x-100' : ''}`}
           />
         ) : (
           !loading && <Silhouette flip={right} />
@@ -195,7 +197,7 @@ function Half({ side, color, series, loading, onPick, align }: {
       </div>
 
       {/* name plate */}
-      <div className="relative z-10 mt-auto w-full bg-gradient-to-t from-[#0b0e13] via-[#0b0e13]/85 to-transparent px-4 pt-16 pb-5 sm:px-6">
+      <div className="relative z-10 mt-auto w-full bg-gradient-to-t from-[var(--stage)] via-[color-mix(in_oklab,var(--stage)_85%,transparent)] to-transparent px-4 pt-16 pb-5 sm:px-6">
         {p ? (
           <>
             <Link
@@ -232,7 +234,7 @@ function Scoreboard({ a, b, total }: { a: number | null; b: number | null; total
   const ready = a != null && b != null
   return (
     <div className="pointer-events-none absolute top-1/2 left-1/2 z-20 -translate-x-1/2 -translate-y-[60%] text-center">
-      <div className="rounded-2xl border border-white/10 bg-black/70 px-4 py-3 shadow-[0_12px_40px_-8px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.08)] backdrop-blur-md sm:px-6 sm:py-4">
+      <div className="rounded-2xl border border-fg/10 bg-[color-mix(in_oklab,var(--stage)_75%,transparent)] px-4 py-3 shadow-[0_12px_40px_-8px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.08)] [[data-theme=light]_&]:shadow-[0_12px_30px_-10px_rgb(30_40_60/0.3)] backdrop-blur-md sm:px-6 sm:py-4">
         {ready ? (
           <>
             <div className="scoreboard flex items-center gap-2 text-5xl tabular-nums sm:gap-3 sm:text-7xl" aria-label={`Metrics won: ${a} to ${b}`}>
@@ -256,14 +258,14 @@ function Silhouette({ flip }: { flip: boolean }) {
     <svg viewBox="0 0 260 200" className={`h-full w-full ${flip ? '-scale-x-100' : ''}`} aria-hidden preserveAspectRatio="xMidYMax meet">
       <defs>
         <linearGradient id="sil" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.14" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0.03" />
+          <stop offset="0" stopColor="var(--color-fg)" stopOpacity="0.14" />
+          <stop offset="1" stopColor="var(--color-fg)" stopOpacity="0.03" />
         </linearGradient>
       </defs>
       <path
         d="M130 22c-24 0-40 19-40 45 0 17 7 32 18 40l-4 14c-40 8-66 26-74 79h200c-8-53-34-71-74-79l-4-14c11-8 18-23 18-40 0-26-16-45-40-45Z"
         fill="url(#sil)"
-        stroke="#fff"
+        stroke="var(--color-fg)"
         strokeOpacity="0.18"
         strokeDasharray="4 5"
       />

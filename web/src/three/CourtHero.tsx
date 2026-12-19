@@ -3,6 +3,7 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { useTheme } from '../lib/theme'
 import { BALL_R, BASELINE_Z, COURT_D, COURT_W, RIM_R, RIM_Y, ballTexture, courtTexture, crowdGeometry, netGeometry } from './court'
 import { HOVER, SHOT_ARRIVAL_S, SPOT, type Cue, type Seg, type V3, atHover, dribbleY, position, shot, toHand, toHover } from './shots'
 
@@ -23,6 +24,9 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
   /** No drift or glide (reduced motion). */
   still?: boolean
 }) {
+  // Light theme: the house lights are on (light hall, bright ambient, no visible beam).
+  const light = useTheme() === 'light'
+  const hall = light ? '#dde3ea' : '#0e1116'
   return (
     <Canvas
       shadows
@@ -34,15 +38,15 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
         gl.toneMappingExposure = 1.05
       }}
     >
-      <color attach="background" args={['#0e1116']} />
-      <fog attach="fog" args={['#0e1116', view === 'near' ? 12 : 20, view === 'near' ? 30 : 46]} />
+      <color attach="background" args={[hall]} />
+      <fog attach="fog" args={[hall, view === 'near' ? 12 : 20, view === 'near' ? 30 : 46]} />
       <CameraRig view={view} from={still ? undefined : from} still={still} />
-      <Lights />
-      <Floor />
-      <Hoop cue={cue} />
+      <Lights light={light} />
+      <Floor light={light} />
+      <Hoop cue={cue} light={light} />
       <Ball cue={cue} onArrive={onArrive} still={still} />
       <points geometry={useMemo(() => crowdGeometry(), [])}>
-        <pointsMaterial size={0.06} vertexColors transparent opacity={0.3} sizeAttenuation depthWrite={false} />
+        <pointsMaterial size={0.06} vertexColors transparent opacity={light ? 0.18 : 0.3} sizeAttenuation depthWrite={false} />
       </points>
     </Canvas>
   )
@@ -105,7 +109,7 @@ function CameraRig({ view, from, still }: { view: CourtView; from?: CourtView; s
   return null
 }
 
-function Lights() {
+function Lights({ light }: { light: boolean }) {
   const spot = useRef<THREE.SpotLight>(null)
   const target = useMemo(() => {
     const o = new THREE.Object3D()
@@ -140,8 +144,8 @@ function Lights() {
         shadow-mapSize={[512, 512]}
         shadow-bias={-0.0004}
       />
-      <ambientLight intensity={0.18} />
-      <hemisphereLight args={['#5d6b80', '#1a0f08', 0.25]} />
+      <ambientLight intensity={light ? 1.0 : 0.18} />
+      <hemisphereLight args={light ? ['#ffffff', '#9c8a72', 1.1] : ['#5d6b80', '#1a0f08', 0.25]} />
       <spotLight
         ref={spot}
         position={[0.3, 10.5, 1.6]}
@@ -160,13 +164,13 @@ function Lights() {
       {/* the light beam, faked with an additive cone */}
       <mesh position={[0.45, 5.3, 1.75]} rotation={[-0.03, 0, 0]}>
         <coneGeometry args={[3.4, 10.4, 48, 1, true]} />
-        <meshBasicMaterial color="#ffd7ad" transparent opacity={0.035} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
+        <meshBasicMaterial color="#ffd7ad" transparent opacity={light ? 0 : 0.035} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
       </mesh>
     </>
   )
 }
 
-function Floor() {
+function Floor({ light }: { light: boolean }) {
   const map = useMemo(() => courtTexture(), [])
   return (
     <>
@@ -177,16 +181,19 @@ function Floor() {
       {/* everything outside the lines fades into the dark */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 2]} receiveShadow>
         <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color="#14110e" roughness={0.9} />
+        <meshStandardMaterial color={light ? '#c3cad4' : '#14110e'} roughness={0.9} />
       </mesh>
     </>
   )
 }
 
-const steel = new THREE.MeshStandardMaterial({ color: '#232a34', roughness: 0.55, metalness: 0.4 })
+const steelDark = new THREE.MeshStandardMaterial({ color: '#232a34', roughness: 0.55, metalness: 0.4 })
+// With the lights on a near-black stanchion is the darkest thing in view; a light grey one recedes.
+const steelLight = new THREE.MeshStandardMaterial({ color: '#b4bcc7', roughness: 0.6, metalness: 0.2 })
 const white = new THREE.MeshStandardMaterial({ color: '#f2efe9', roughness: 0.4, emissive: '#f2efe9', emissiveIntensity: 0.08 })
 
-function Hoop({ cue }: { cue: CourtCue }) {
+function Hoop({ cue, light }: { cue: CourtCue; light: boolean }) {
+  const steel = light ? steelLight : steelDark
   const rim = useRef<THREE.Group>(null)
   const net = useRef<THREE.Group>(null)
   const netGeo = useMemo(() => netGeometry(), [])
@@ -267,9 +274,27 @@ function Hoop({ cue }: { cue: CourtCue }) {
   )
 }
 
+/** A round soft-edged spot, alpha in the texture, for the ball's shadow. */
+function blobTexture() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,255,255,1)')
+  r.addColorStop(0.45, 'rgba(255,255,255,0.55)')
+  r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
 function Ball({ cue, onArrive, still }: Props & { still: boolean }) {
   const ref = useRef<THREE.Mesh>(null)
+  const shade = useRef<THREE.Mesh>(null)
   const map = useMemo(() => ballTexture(), [])
+  const shadeMap = useMemo(() => blobTexture(), [])
   const pos = useRef<V3>([...HOVER])
   const queue = useRef<Seg[]>([])
   const segT = useRef(0)
@@ -329,12 +354,27 @@ function Ball({ cue, onArrive, still }: Props & { still: boolean }) {
     }
     ball.position.set(...pos.current)
     ball.rotation.x -= spin.current * dt
+    // One soft shadow straight below: wider and fainter the higher the ball is.
+    const s = shade.current
+    if (s) {
+      const h = Math.max(0, pos.current[1] - BALL_R)
+      s.position.set(pos.current[0], 0.004, pos.current[2])
+      s.scale.setScalar(1 + h * 0.55)
+      ;(s.material as THREE.MeshBasicMaterial).opacity = 0.55 / (1 + h * 1.6)
+    }
   })
 
   return (
-    <mesh ref={ref} position={HOVER} castShadow>
-      <sphereGeometry args={[BALL_R, 48, 32]} />
-      <meshStandardMaterial map={map} roughness={0.78} />
-    </mesh>
+    <>
+      {/* The ball casts no real shadow: two spotlights gave two detached spots under a floating ball. */}
+      <mesh ref={ref} position={HOVER}>
+        <sphereGeometry args={[BALL_R, 48, 32]} />
+        <meshStandardMaterial map={map} roughness={0.78} />
+      </mesh>
+      <mesh ref={shade} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <planeGeometry args={[BALL_R * 3.2, BALL_R * 3.2]} />
+        <meshBasicMaterial map={shadeMap} color="#000000" transparent depthWrite={false} />
+      </mesh>
+    </>
   )
 }

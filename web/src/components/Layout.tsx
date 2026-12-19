@@ -4,6 +4,7 @@ import { TABS } from '../lib/tabs'
 import { BallMark, NavIcon } from './nav'
 import PageSlide from './PageSlide'
 import PlayerSearch from './PlayerSearch'
+import ThemeToggle from './ThemeToggle'
 
 export default function Layout() {
   return (
@@ -17,7 +18,7 @@ export default function Layout() {
           </NavLink>
 
           <nav aria-label="Main" className="-mx-1 min-w-0 flex-1 overflow-x-auto px-1 md:flex-none">
-            <ul className="flex w-max gap-0.5 rounded-full bg-black/25 p-1 shadow-[inset_0_1px_2px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.05)]">
+            <ul className="flex w-max gap-0.5 rounded-full bg-sink/25 p-1 shadow-[inset_0_1px_2px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.05)]">
               {TABS.map((t) => (
                 <li key={t.to}>
                   <NavLink
@@ -49,8 +50,11 @@ export default function Layout() {
             </ul>
           </nav>
 
-          <div className="w-full md:ml-auto md:w-72">
-            <PlayerSearch />
+          <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
+            <div className="min-w-0 flex-1 md:w-72 md:flex-none">
+              <PlayerSearch />
+            </div>
+            <ThemeToggle />
           </div>
         </div>
       </header>

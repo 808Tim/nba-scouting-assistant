@@ -57,7 +57,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 const TONE = { good: 'var(--color-good)', bad: 'var(--color-bad)', none: 'var(--color-muted)' }
 
 /**
- * A verdict as a lit indicator: a glowing lamp carrying the glyph (tick, cross or dash, so the
+ * A verdict as an indicator: a lamp carrying the glyph (tick, cross or dash, so the
  * state never rests on colour alone) and the words in scoreboard type.
  */
 export function Verdict({ ok, children, size = 'md', title }: {
@@ -82,7 +82,7 @@ export function Verdict({ ok, children, size = 'md', title }: {
     >
       <span
         className={`grid shrink-0 place-items-center rounded-[7px] text-arena ${sm ? 'h-5 w-5' : 'h-6 w-6'}`}
-        style={{ background: c, boxShadow: `0 0 14px -2px ${c}, inset 0 1px 0 rgb(255 255 255 / 0.35)` }}
+        style={{ background: c, boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.35)' }}
       >
         <svg width={sm ? 11 : 12} height={sm ? 11 : 12} viewBox="0 0 12 12" aria-hidden>
           {ok === null ? (

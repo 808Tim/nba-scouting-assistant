@@ -137,3 +137,22 @@ def parse_dict(question: str) -> dict:
         key = "contract_season" if intent == "contract" else "season"
         out[key] = int(m.group(1))
     return out
+
+
+# Words that only make sense in a question about basketball players, teams, pay or the draft.
+_DOMAIN = re.compile(
+    r"\b(?:nba|basketball|players?|guards?|forwards?|cent(?:er|re)s?|wings?|bigs?|rookies?|prospects?|draft\w*|picks?"
+    r"|teams?|rosters?|season|stats?|bpm|points?|rebounds?|assists?|minutes|ppg|rpg|apg|per game|starters?|bench"
+    r"|salar\w*|paid|pay|contracts?|cap|money|cheap\w*|bargains?|overpaid|underpaid|value|worth"
+    r"|potential|upside|scout\w*|similar|comps?|career|lakers|celtics|warriors|knicks|bulls|heat|spurs|nets|bucks"
+    r"|suns|mavericks|mavs|nuggets|thunder|clippers|kings|rockets|grizzlies|pelicans|jazz|timberwolves|wolves"
+    r"|blazers|trail blazers|hornets|hawks|magic|pistons|pacers|cavaliers|cavs|raptors|wizards|76ers|sixers)\b")
+
+
+def on_topic(question: str) -> bool:
+    """Is this a question the scout can answer? A player name, a basketball word or a filter
+    (age, salary) is enough. Off-topic text would otherwise fall through to the default ranked list."""
+    if find_player(question) or _DOMAIN.search(question.lower()):
+        return True
+    return any(k != "intent" for k in parse_dict(question))
+
