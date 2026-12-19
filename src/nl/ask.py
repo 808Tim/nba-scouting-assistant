@@ -12,7 +12,7 @@ from collections import OrderedDict
 from src import data
 from src.api.store import jsonable
 from src.nl import parser, tools, writer
-from src.nl.baseline import on_topic, parse_dict
+from src.nl.baseline import follow_up, on_topic, parse_dict
 from src.nl.llm import LLMClient, MockClient, get_client, log_call
 from src.nl.schema import Clarification, Query
 
@@ -43,8 +43,9 @@ class Assistant:
 
     def ask(self, question: str, session_id: str | None = None) -> dict:
         t0 = time.monotonic()
-        # Checked before the LLM: a follow-up in a live session ("and under 25?") is allowed through.
-        if not on_topic(question) and self._context(session_id) is None:
+        # Checked before the LLM. In a live session a short follow-up ("and his salary?") may lean on
+        # the previous question, but unrelated text must not inherit its context.
+        if not on_topic(question) and not (self._context(session_id) and follow_up(question)):
             log_call({"kind": "off_topic", "question": question})
             return {"type": "clarification", "question": question, "message": OFF_TOPIC, "model": self.client.name}
         parsed = parser.parse(question, self.client, self._context(session_id))
