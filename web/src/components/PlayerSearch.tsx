@@ -65,7 +65,7 @@ export function PlayerPicker({ onPick, placeholder = 'Find a player', className 
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={open && data.length > 0}
-        className="glass w-full rounded-chip px-4 py-2 text-sm placeholder:text-ink/55 transition-colors focus:border-ball/60 focus:bg-white/[0.06] focus:outline-none focus-visible:outline-none"
+        className="glass w-full rounded-chip px-4 py-2 text-sm placeholder:text-ink/55 transition-colors focus:border-ball/60 focus:bg-fg/[0.06] focus:outline-none focus-visible:outline-none"
       />
       {open && debounced.length >= 2 && data.length > 0 && (
         <ul role="listbox" className={`menu absolute right-0 left-0 z-40 overflow-hidden py-1 ${up ? 'bottom-full mb-2' : 'mt-2'}`}>

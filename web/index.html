@@ -5,6 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0e1116" />
+    <script>
+      // Theme before the first paint, so the page never flashes the wrong one (see src/lib/theme.ts).
+      try {
+        var t = localStorage.getItem('scout-theme')
+        if (t !== 'light') t = 'dark'
+        document.documentElement.dataset.theme = t
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark'
+      }
+    </script>
     <title>NBA Scout</title>
   </head>
   <body>

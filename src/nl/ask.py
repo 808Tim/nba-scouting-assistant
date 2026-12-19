@@ -12,11 +12,13 @@ from collections import OrderedDict
 from src import data
 from src.api.store import jsonable
 from src.nl import parser, tools, writer
-from src.nl.baseline import parse_dict
+from src.nl.baseline import on_topic, parse_dict
 from src.nl.llm import LLMClient, MockClient, get_client, log_call
 from src.nl.schema import Clarification, Query
 
 SESSION_TTL = 30 * 60
+OFF_TOPIC = ("I can only answer questions about NBA players: their stats, potential, fair salary, contracts "
+             "and draft picks. Try 'Is Jalen Brunson overpaid?' or 'best guards under 25 earning less than $15M'.")
 MAX_SESSIONS = 1000
 
 
@@ -41,6 +43,10 @@ class Assistant:
 
     def ask(self, question: str, session_id: str | None = None) -> dict:
         t0 = time.monotonic()
+        # Checked before the LLM: a follow-up in a live session ("and under 25?") is allowed through.
+        if not on_topic(question) and self._context(session_id) is None:
+            log_call({"kind": "off_topic", "question": question})
+            return {"type": "clarification", "question": question, "message": OFF_TOPIC, "model": self.client.name}
         parsed = parser.parse(question, self.client, self._context(session_id))
         if isinstance(parsed, Clarification):
             log_call({"kind": "clarification", "question": question, "message": parsed.message, "error": parsed.error})

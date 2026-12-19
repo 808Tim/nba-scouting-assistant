@@ -115,7 +115,7 @@ export default function AskPage() {
       </div>
 
       <div className="order-1 min-w-0 xl:order-2">
-        <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-white/10 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)] sm:h-[400px]">
+        <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-fg/10 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)] sm:h-[400px]">
           <ErrorBoundary fallback={<HeroFallback />}>
             <Suspense fallback={<HeroFallback />}>
               <CourtHero cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} from={intro ? 'mid' : undefined} still={!!reduced} />
@@ -123,7 +123,7 @@ export default function AskPage() {
           </ErrorBoundary>
           <div
             className="pointer-events-none absolute inset-0"
-            style={{ background: 'radial-gradient(ellipse 85% 110% at 0% 100%, rgba(14,17,22,0.96) 0%, rgba(14,17,22,0.75) 40%, transparent 75%)' }}
+            style={{ background: 'var(--hero-scrim)' }}
           />
           <div className="pointer-events-none absolute bottom-12 left-6 max-w-md sm:bottom-14 sm:left-8">
             <h1 className="scoreboard text-6xl sm:text-7xl">Ask the scout</h1>
@@ -176,7 +176,7 @@ export default function AskPage() {
             disabled={mutation.isPending || text.trim().length < 3}
             aria-label={mutation.isPending ? 'Thinking' : 'Ask'}
             title="Ask"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ball text-arena shadow-[0_0_24px_-4px_rgb(255_122_26/0.7)] transition hover:brightness-110 disabled:bg-white/10 disabled:text-muted disabled:shadow-none"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ball text-on-ball shadow-[0_0_24px_-4px_rgb(255_122_26/0.7)] transition hover:brightness-110 disabled:bg-fg/10 disabled:text-muted disabled:shadow-none"
           >
             {mutation.isPending ? (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -197,7 +197,7 @@ export default function AskPage() {
             }}
             aria-label="Show other examples"
             title="Show other examples"
-            className="glass grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full text-muted transition-colors hover:border-white/20 hover:text-ink"
+            className="glass grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full text-muted transition-colors hover:border-fg/20 hover:text-ink"
           >
             <svg
               width="16"
@@ -238,5 +238,5 @@ export default function AskPage() {
 }
 
 function HeroFallback() {
-  return <div className="h-full w-full bg-[radial-gradient(ellipse_at_60%_20%,#3a2a1c_0%,#0e1116_65%)]" />
+  return <div className="h-full w-full bg-[radial-gradient(ellipse_at_60%_20%,color-mix(in_oklab,var(--color-ball)_22%,var(--color-arena))_0%,var(--color-arena)_65%)]" />
 }

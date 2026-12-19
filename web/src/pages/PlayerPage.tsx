@@ -66,14 +66,19 @@ function Hero({ p }: { p: PlayerProfile }) {
   return (
     <section className="panel relative overflow-hidden">
       {c.team_id && (
-        <img src={teamLogoUrl(c.team_id)} alt="" aria-hidden className="pointer-events-none absolute -top-16 -right-16 h-80 w-80 opacity-[0.07]" />
+        <img
+          src={teamLogoUrl(c.team_id)}
+          alt=""
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-4 hidden aspect-square h-[94%] w-auto -translate-y-1/2 object-contain opacity-[0.07] [mask-image:linear-gradient(to_right,transparent,#000_45%)] md:block [[data-theme=light]_&]:opacity-[0.06] [[data-theme=light]_&]:grayscale"
+        />
       )}
       <div className="relative grid gap-6 p-5 sm:p-8 md:grid-cols-[auto_minmax(0,1fr)]">
         {/* The photo box runs the full height of the header (a long name or wrapped question
             buttons make it taller), with the team colour rising behind the player. */}
         <div
           className="relative mx-auto h-48 w-64 overflow-hidden rounded-2xl md:mx-0 md:h-auto md:min-h-56 md:w-76 md:self-stretch"
-          style={{ background: `linear-gradient(to top, ${teamColor(c.team, '#2a3240')}59, rgb(42 50 64 / 0.35) 55%, rgb(42 50 64 / 0.15))` }}
+          style={{ background: `linear-gradient(to top, ${teamColor(c.team, '#2a3240')}59, color-mix(in oklab, var(--color-glass-edge) 35%, transparent) 55%, color-mix(in oklab, var(--color-glass-edge) 15%, transparent))` }}
         >
           <img src={headshotUrl(p.player_id)} alt={p.name} className="absolute inset-0 h-full w-full object-cover object-[50%_12%]" onError={(e) => (e.currentTarget.style.display = 'none')} />
         </div>
@@ -103,7 +108,7 @@ function Hero({ p }: { p: PlayerProfile }) {
           </div>
           <div className="mt-6 flex flex-wrap gap-2">
             {[`Is ${p.name} overpaid?`, `What is ${p.name}'s potential?`, `Who plays like ${p.name} but costs less?`].map((q) => (
-              <button key={q} onClick={() => navigate(`/ask?prefill=${encodeURIComponent(q)}`)} className="glass rounded-chip px-3 py-1.5 text-left text-sm text-muted hover:border-white/20 hover:text-ink">
+              <button key={q} onClick={() => navigate(`/ask?prefill=${encodeURIComponent(q)}`)} className="glass rounded-chip px-3 py-1.5 text-left text-sm text-muted hover:border-fg/20 hover:text-ink">
                 {q}
               </button>
             ))}

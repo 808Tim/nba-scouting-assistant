@@ -58,8 +58,8 @@ export default function Dropdown<T extends string | number>({ label, value, opti
             if (e.key === 'Escape' || e.key === 'Tab') setOpen(false)
           }
         }}
-        className={`glass inline-flex items-center gap-2 rounded-chip px-4 py-2 text-sm transition-colors hover:border-white/20 ${
-          open ? 'border-white/25 text-ink' : 'text-ink/90'
+        className={`glass inline-flex items-center gap-2 rounded-chip px-4 py-2 text-sm transition-colors hover:border-fg/20 ${
+          open ? 'border-fg/25 text-ink' : 'text-ink/90'
         }`}
       >
         {current.label}
@@ -91,7 +91,7 @@ export default function Dropdown<T extends string | number>({ label, value, opti
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(o)}
                   className={`flex cursor-pointer items-center justify-between gap-6 rounded-[10px] px-3 py-2 text-sm whitespace-nowrap ${
-                    i === active ? 'bg-white/10 text-ink' : 'text-ink/85'
+                    i === active ? 'bg-fg/10 text-ink' : 'text-ink/85'
                   }`}
                 >
                   {o.label}

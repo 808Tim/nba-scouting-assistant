@@ -4,6 +4,7 @@ import { Suspense, lazy, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import ErrorBoundary from '../components/ErrorBoundary'
+import ThemeToggle from '../components/ThemeToggle'
 import { BallMark, NavIcon } from '../components/nav'
 import { TABS } from '../lib/tabs'
 
@@ -38,7 +39,7 @@ export default function LandingPage() {
   return (
     <div className="relative min-h-screen">
       <div className="fixed inset-0" aria-hidden>
-        <ErrorBoundary fallback={<div className="h-full bg-[radial-gradient(ellipse_at_70%_30%,#3a2a1c_0%,#0e1116_65%)]" />}>
+        <ErrorBoundary fallback={<div className="h-full bg-[radial-gradient(ellipse_at_70%_30%,color-mix(in_oklab,var(--color-ball)_22%,var(--color-arena))_0%,var(--color-arena)_65%)]" />}>
           <Suspense fallback={null}>
             <CourtHero cue={{ kind: 'idle', id: 0 }} view={leaving ? 'mid' : 'far'} still={reduced} />
           </Suspense>
@@ -48,7 +49,7 @@ export default function LandingPage() {
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'linear-gradient(90deg, rgba(14,17,22,0.92) 0%, rgba(14,17,22,0.6) 38%, transparent 70%), linear-gradient(0deg, rgba(14,17,22,0.95) 0%, transparent 35%)',
+              'linear-gradient(90deg, color-mix(in oklab, var(--color-arena) 92%, transparent) 0%, color-mix(in oklab, var(--color-arena) 60%, transparent) 38%, transparent 70%), linear-gradient(0deg, color-mix(in oklab, var(--color-arena) 95%, transparent) 0%, transparent 35%)',
           }}
         />
       </div>
@@ -62,6 +63,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-2.5">
             <BallMark />
             <span className="font-display text-xl font-extrabold tracking-wide">Scout</span>
+            <ThemeToggle className="ml-auto" />
           </div>
 
           <div className="my-auto max-w-xl py-16">
@@ -86,7 +88,7 @@ export default function LandingPage() {
                 <button
                   type="button"
                   onClick={explore}
-                  className="group inline-flex items-center gap-3 rounded-full bg-ball py-2 pr-6 pl-2 text-base font-semibold text-arena shadow-[0_0_40px_-6px_rgb(255_122_26/0.8)] transition hover:brightness-110"
+                  className="group inline-flex items-center gap-3 rounded-full bg-ball py-2 pr-6 pl-2 text-base font-semibold text-on-ball transition hover:brightness-110"
                 >
                   <span className="grid h-9 w-9 place-items-center rounded-full bg-arena/90 transition-transform duration-500 group-hover:rotate-180">
                     <BallMark size={22} />
@@ -100,7 +102,7 @@ export default function LandingPage() {
             </motion.div>
           </div>
 
-          <dl className="flex flex-wrap gap-x-10 gap-y-4 border-t border-white/10 pt-5 text-sm">
+          <dl className="flex flex-wrap gap-x-10 gap-y-4 text-sm">
             <Figure value={seasons ? `${seasons[0]} – ${seasons[1]}` : '…'} label="seasons of box scores and salaries" />
             <Figure value={season.data ? String(season.data.players.length) : '…'} label={`players in ${health.data?.live_season ?? 'this season'}`} />
             <Figure value={models != null ? String(models) : '…'} label="models behind the answers" />
@@ -111,7 +113,7 @@ export default function LandingPage() {
           <div className="grid gap-4 md:grid-cols-3">
             <Feature to={`/ask?prefill=${encodeURIComponent(EXAMPLE)}`} icon={icon('/ask')} title="Ask in plain English" className="md:col-span-2">
               <p>Players, fair salaries, look-alikes, draft picks. The question is turned into a query, and the answer comes from the data tables.</p>
-              <p className="mt-4 rounded-2xl bg-black/35 px-4 py-3 text-ink/90 ring-1 ring-white/8">
+              <p className="mt-4 rounded-2xl bg-sink/35 px-4 py-3 text-ink/90 ring-1 ring-fg/8">
                 <span className="text-muted">Try: </span>
                 {EXAMPLE}
               </p>
