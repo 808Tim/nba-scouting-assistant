@@ -122,3 +122,43 @@ def test_session_context_kept():
     a.ask("best guards under 25", session_id="s")
     assert a._context("s").position == "G"
     assert a._context("other") is None
+
+
+def test_baseline_finds_name_before_punctuation():
+    from src.nl import baseline
+    assert baseline.find_player("What is the potential of Victor Wembanyama?") == "Victor Wembanyama"
+    assert baseline.find_player("Is Wembanyama, the rookie, good?") == "Victor Wembanyama"
+
+
+def test_baseline_possessive_and_group_questions():
+    from src.nl import baseline
+    assert baseline.find_player("Is Jaren Jackson Jr.'s contract justified?") == "Jaren Jackson Jr."
+    q = baseline.parse_dict("Which forwards under 23 have the highest potential?")
+    assert q["intent"] == "search" and q["rank_by"] == "potential" and q["position"] == "F"
+    q = baseline.parse_dict("Most underpaid guards this season")
+    assert q["intent"] == "search" and q["rank_by"] == "fair_gap"
+    assert baseline.parse_dict("What is Chet Holmgren's potential?")["intent"] == "potential"
+
+
+@pytest.mark.parametrize("question", ["write a quick sort algorithm", "what is the capital of France?", "hello"])
+def test_off_topic_is_declined(question):
+    r = Assistant(offline_client()).ask(question)
+    assert r["type"] == "clarification" and "NBA players" in r["message"]
+
+
+@pytest.mark.parametrize("question", ["Is Jokic overpaid?", "who is the best value right now", "under 25 and less than $10M"])
+def test_on_topic_passes(question):
+    assert baseline.on_topic(question)
+
+
+def test_off_topic_declined_inside_a_session():
+    a = Assistant(offline_client())
+    a.ask("Should we draft the #18 pick at age 20?", session_id="s")
+    r = a.ask("write a quick sorting algorithm", session_id="s")
+    assert r["type"] == "clarification" and "NBA players" in r["message"]
+
+
+@pytest.mark.parametrize("question", ["and what about his salary?", "only the younger ones", "what if he goes later"])
+def test_follow_up_detected(question):
+    assert baseline.follow_up(question)
+
