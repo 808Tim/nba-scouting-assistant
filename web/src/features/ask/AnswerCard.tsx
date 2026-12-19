@@ -1,9 +1,9 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef } from 'react'
-import type { AskResponse } from '../../api/types'
+import type { AskAnswer, AskResponse } from '../../api/types'
 import { Verdict } from '../../components/ui'
 import AnswerExtras from './AnswerExtras'
-import AnswerText from './AnswerText'
+import AnswerText, { type Person } from './AnswerText'
 
 export type Turn = {
   id: number
@@ -71,7 +71,7 @@ export default function AnswerCard({ turn, onPick, scrollOnReveal }: {
               ))}
           </div>
           <div className="mt-3">
-            <AnswerText text={r.answer} facts={r.facts} />
+            <AnswerText text={r.answer} facts={r.facts} people={peopleIn(r)} />
           </div>
           {r.warning && <p className="mt-2 text-xs text-muted">{r.warning}</p>}
           <AnswerExtras answer={r} />
@@ -118,4 +118,19 @@ function Thinking() {
       ))}
     </div>
   )
+}
+
+/** Every player the answer can name: the subject, players in the facts and in the result tables
+ *  (current players link to their profile; draft analogs have no id here and are only bold). */
+function peopleIn(r: AskAnswer): Person[] {
+  const out: Person[] = []
+  if (r.player) out.push({ name: r.player, id: r.player_id })
+  for (const f of r.facts) if (f.player) out.push({ name: f.player, id: f.player_id })
+  for (const rows of Object.values(r.tables))
+    for (const row of rows) {
+      const name = row.name
+      if (typeof name !== 'string') continue
+      out.push({ name, id: typeof row.player_id === 'number' ? row.player_id : null })
+    }
+  return out
 }

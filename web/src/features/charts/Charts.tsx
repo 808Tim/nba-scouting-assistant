@@ -244,6 +244,7 @@ export function SimSalaryChart({ years, labels, actual, height = 220 }: {
   const data = years.map((y, i) => ({ ...y, label: labels?.[i] ?? `Year ${y.year}`, actual: actual?.[i] ?? null }))
   const ticks = niceTicks(Math.max(...data.map((d) => Math.max(d.fair_usd ?? 0, d.actual ?? 0))))
   const ids = useIds('bar', 'last', 'hot')
+  const light = useTheme() === 'light'
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 10, right: 20, bottom: 0, left: -6 }}>
@@ -263,7 +264,7 @@ export function SimSalaryChart({ years, labels, actual, height = 220 }: {
             />
           }
         />
-        <Bar dataKey="fair_usd" fill={`url(#${ids.bar})`} radius={[5, 5, 0, 0]} maxBarSize={40} activeBar={{ fill: `url(#${ids.hot})` }} isAnimationActive={false} />
+        <Bar dataKey="fair_usd" fill={`url(#${light ? ids.last : ids.bar})`} radius={[5, 5, 0, 0]} maxBarSize={40} activeBar={{ fill: `url(#${ids.hot})` }} isAnimationActive={false} />
         <Line dataKey="actual" stroke="none" dot={{ r: 5, fill: 'var(--color-ink)', stroke: 'var(--color-arena)', strokeWidth: 2 }} isAnimationActive={false} />
       </ComposedChart>
     </ResponsiveContainer>

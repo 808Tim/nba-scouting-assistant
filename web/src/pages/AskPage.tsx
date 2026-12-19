@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
@@ -116,8 +116,10 @@ export default function AskPage() {
 
       <div className="order-1 min-w-0 xl:order-2">
         <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-fg/10 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)] sm:h-[400px]">
+          {/* under the canvas while it loads and fades in */}
+          <div className="absolute inset-0"><HeroFallback /></div>
           <ErrorBoundary fallback={<HeroFallback />}>
-            <Suspense fallback={<HeroFallback />}>
+            <Suspense fallback={null}>
               <CourtHero cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} from={intro ? 'mid' : undefined} still={!!reduced} />
             </Suspense>
           </ErrorBoundary>
@@ -125,9 +127,9 @@ export default function AskPage() {
             className="pointer-events-none absolute inset-0"
             style={{ background: 'var(--hero-scrim)' }}
           />
-          <div className="pointer-events-none absolute bottom-12 left-6 max-w-md sm:bottom-14 sm:left-8">
+          <div className="hero-copy pointer-events-none absolute bottom-12 left-6 max-w-md sm:bottom-14 sm:left-8">
             <h1 className="scoreboard text-6xl sm:text-7xl">Ask the scout</h1>
-            <p className="mt-2 text-sm text-ink/80 sm:text-base">
+            <p className="mt-2 text-sm text-ink/85 sm:text-base [[data-theme=light]_&]:text-white/95">
               Questions about players, salaries and draft picks, in plain English. Every number in the answer is checked
               against the data.
             </p>
@@ -188,7 +190,7 @@ export default function AskPage() {
           </button>
         </form>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 px-3 sm:px-8">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 px-3 sm:px-8">
           <button
             type="button"
             onClick={() => {
@@ -210,15 +212,19 @@ export default function AskPage() {
               <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          {samples.map((s) => (
-            <button
+          {/* a new set rises in one by one (each new example is a new key, so it animates in) */}
+          {samples.map((s, i) => (
+            <motion.button
               key={s}
               type="button"
               onClick={() => fill(s)}
-              className="glass rounded-chip px-3 py-1.5 text-left text-sm text-muted transition-colors hover:border-ball/50 hover:text-ink"
+              initial={reduced ? false : { opacity: 0, y: 8, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.32, delay: 0.05 + i * 0.06, ease: [0.2, 0.8, 0.2, 1] }}
+              className="glass rounded-chip px-2.5 py-1 text-left text-[13px] leading-5 text-muted transition-colors hover:border-ball/50 hover:text-ink"
             >
               {s}
-            </button>
+            </motion.button>
           ))}
         </div>
 

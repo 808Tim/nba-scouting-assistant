@@ -1,9 +1,35 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import type { Fact } from '../../api/types'
 
-/** The answer with every checked number marked. Hovering a number shows the fact it came from:
- *  this is how the verifier becomes visible to the user. */
-export default function AnswerText({ text, facts }: { text: string; facts: Fact[] }) {
+/** A player named in the answer; `id` is null for historical players (draft analogs). */
+export type Person = { name: string; id: number | null }
+
+type Tone = 'good' | 'bad'
+
+// Verdict words, coloured by what they mean for the team asking. Longest phrases first, so
+// "DON'T TAKE" wins over "TAKE" and "not justified" over "justified".
+const VERDICTS: [string, Tone][] = [
+  ["don['’]t take", 'bad'],
+  ['not worth (?:the|his) (?:pick|money|contract|deal)', 'bad'],
+  ['not justified', 'bad'],
+  ['unjustified', 'bad'],
+  ['overpaid', 'bad'],
+  ['above (?:his )?fair(?: salary| value)?', 'bad'],
+  ['below replacement(?: level)?', 'bad'],
+  ['worth (?:the|his) (?:pick|money|contract|deal)', 'good'],
+  ['justified', 'good'],
+  ['underpaid', 'good'],
+  ['below (?:his )?fair(?: salary| value)?', 'good'],
+  ['bargain', 'good'],
+  ['take', 'good'],
+]
+const VERDICT_RX = VERDICTS.map(([p]) => p).join('|')
+const toneOf = (word: string): Tone => VERDICTS.find(([p]) => new RegExp(`^(?:${p})$`, 'i').test(word))![1]
+
+/** The answer with every checked number marked (hover: the fact it came from, which is how the
+ *  verifier becomes visible), players' names bold and linked, and verdict words coloured. */
+export default function AnswerText({ text, facts, people = [] }: { text: string; facts: Fact[]; people?: Person[] }) {
   const body = text
     .split('\n')
     .filter((l) => !l.startsWith('Understood:'))
@@ -15,19 +41,33 @@ export default function AnswerText({ text, facts }: { text: string; facts: Fact[
     if (f.unit === 'text' || !/\d/.test(f.display)) continue
     byDisplay.set(f.display, [...(byDisplay.get(f.display) ?? []), f])
   }
-  const keys = [...byDisplay.keys()].sort((a, b) => b.length - a.length).map(escape)
-  const rx = keys.length ? new RegExp(`(?<![\\d.])(${keys.join('|')})(?![\\d])`, 'g') : null
+  const byName = new Map<string, number | null>()
+  for (const p of people) if (p.name && !(byName.get(p.name) != null)) byName.set(p.name, p.id)
+
+  const longestFirst = (xs: string[]) => xs.sort((a, b) => b.length - a.length).map(escape).join('|')
+  const parts = [
+    byName.size ? `(?<name>\\b(?:${longestFirst([...byName.keys()])})(?![\\w]))` : '',
+    // a verdict word only in capitals when it is "TAKE" (the simulator's call), any case otherwise
+    `(?<verdict>\\b(?:DON['’]T TAKE|TAKE|${VERDICT_RX.replace(/\|?take$/, '')})\\b)`,
+    byDisplay.size ? `(?<num>(?<![\\d.])(?:${longestFirst([...byDisplay.keys()])})(?![\\d]))` : '',
+  ].filter(Boolean)
+  const rx = new RegExp(parts.join('|'), 'gi')
 
   const mark = (line: string): ReactNode[] => {
-    if (!rx) return [line]
     const out: ReactNode[] = []
     let last = 0
     for (const m of line.matchAll(rx)) {
       const i = m.index ?? 0
+      const g = m.groups ?? {}
+      const hit = m[0]
+      let node: ReactNode = null
+      if (g.num && byDisplay.has(hit)) node = <Checked key={i} display={hit} facts={byDisplay.get(hit)!} />
+      else if (g.name && byName.has(hit)) node = <Name key={i} name={hit} id={byName.get(hit) ?? null} />
+      else if (g.verdict && (hit.toLowerCase() !== 'take' || hit === 'TAKE')) node = <Verdict key={i} word={hit} tone={toneOf(hit)} />
+      if (!node) continue // case-insensitive near-miss (a lower-case "take", another number): leave as text
       if (i > last) out.push(line.slice(last, i))
-      const fs = byDisplay.get(m[0]) ?? []
-      out.push(<Checked key={i} display={m[0]} facts={fs} />)
-      last = i + m[0].length
+      out.push(node)
+      last = i + hit.length
     }
     if (last < line.length) out.push(line.slice(last))
     return out
@@ -57,6 +97,21 @@ export default function AnswerText({ text, facts }: { text: string; facts: Fact[
   flush()
 
   return <div className="max-w-[68ch] text-[15px] leading-relaxed text-ink/95">{items}</div>
+}
+
+function Name({ name, id }: { name: string; id: number | null }) {
+  if (id == null) return <span className="font-semibold text-ink">{name}</span>
+  return (
+    <Link to={`/player/${id}`} className="font-semibold text-ink underline decoration-fg/20 underline-offset-[3px] transition-colors hover:text-ball hover:decoration-ball">
+      {name}
+    </Link>
+  )
+}
+
+function Verdict({ word, tone }: { word: string; tone: Tone }) {
+  return (
+    <span className={`rounded-[5px] px-1 py-px font-semibold ${tone === 'good' ? 'bg-good/12 text-good' : 'bg-bad/12 text-bad'}`}>{word}</span>
+  )
 }
 
 function Checked({ display, facts }: { display: string; facts: Fact[] }) {
