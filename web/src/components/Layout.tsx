@@ -10,7 +10,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen">
       {/* Floating glass bar: content scrolls underneath and shows through, blurred. */}
-      <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6">
+      <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6">
         <div className="liquid-thin mx-auto flex max-w-[1392px] flex-wrap items-center gap-x-6 gap-y-2 rounded-[28px]! px-3 py-2 sm:rounded-full! sm:px-4">
           <NavLink to="/" className="flex items-center gap-2.5 pl-1" aria-label="Scout, home">
             <BallMark />

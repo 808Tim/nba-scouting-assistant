@@ -162,10 +162,10 @@ function Half({ side, color, series, loading, onPick, align }: {
       <div
         className="absolute inset-0 transition-[background] duration-700"
         style={{
-          background: `radial-gradient(120% 95% at ${right ? '100%' : '0%'} 100%, ${color}${p ? (light ? '73' : 'b3') : '26'} 0%, ${color}${p ? (light ? '26' : '3d') : '0d'} 45%, transparent 75%)`,
+          background: `radial-gradient(120% 95% at ${right ? '100%' : '0%'} 100%, ${color}${p ? (light ? 'b8' : 'b3') : light ? '1f' : '26'} 0%, ${color}${p ? (light ? '47' : '3d') : light ? '0a' : '0d'} 45%, transparent 75%)`,
         }}
       />
-      <div className="absolute inset-0 opacity-[0.07] [background:repeating-linear-gradient(0deg,var(--color-fg)_0_1px,transparent_1px_4px)] [[data-theme=light]_&]:opacity-[0.035]" />
+      <div className="absolute inset-0 opacity-[0.07] [background:repeating-linear-gradient(0deg,var(--color-fg)_0_1px,transparent_1px_4px)] [[data-theme=light]_&]:hidden" />
       {p && (
         <span
           aria-hidden
@@ -184,16 +184,16 @@ function Half({ side, color, series, loading, onPick, align }: {
       {/* the photo, shoulders up, standing on the bottom edge and facing the middle */}
       <div className={`absolute bottom-0 h-[74%] w-[min(100%,30rem)] ${right ? 'right-0 sm:right-[6%]' : 'left-0 sm:left-[6%]'}`}>
         {loading && <div className="h-full w-full animate-pulse rounded-t-full bg-fg/5" />}
-        {p ? (
+        {p && (
           <img
             key={p.player_id}
             src={headshotUrl(p.player_id)}
             alt=""
             className={`h-full w-full object-contain object-bottom drop-shadow-[0_10px_30px_rgb(0_0_0/0.6)] [[data-theme=light]_&]:drop-shadow-[0_10px_24px_rgb(30_40_60/0.25)] ${right ? '-scale-x-100' : ''}`}
           />
-        ) : (
-          !loading && <Silhouette flip={right} />
         )}
+        {/* empty slot: a silhouette in the photo's place and at its size */}
+        {!p && !loading && <Silhouette color={series} />}
       </div>
 
       {/* name plate */}
@@ -252,22 +252,19 @@ function Scoreboard({ a, b, total }: { a: number | null; b: number | null; total
   )
 }
 
-/** Empty slot: a head-and-shoulders outline where the photo will be. */
-function Silhouette({ flip }: { flip: boolean }) {
+/** Empty slot: head and shoulders as one thin outline in this side's colour. Drawn on the
+ *  headshot's own canvas (1040x760), so it stands exactly where a photo will. */
+function Silhouette({ color }: { color: string }) {
   return (
-    <svg viewBox="0 0 260 200" className={`h-full w-full ${flip ? '-scale-x-100' : ''}`} aria-hidden preserveAspectRatio="xMidYMax meet">
-      <defs>
-        <linearGradient id="sil" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--color-fg)" stopOpacity="0.14" />
-          <stop offset="1" stopColor="var(--color-fg)" stopOpacity="0.03" />
-        </linearGradient>
-      </defs>
+    <svg viewBox="0 0 260 190" className="h-full w-full" preserveAspectRatio="xMidYMax meet" aria-hidden>
       <path
-        d="M130 22c-24 0-40 19-40 45 0 17 7 32 18 40l-4 14c-40 8-66 26-74 79h200c-8-53-34-71-74-79l-4-14c11-8 18-23 18-40 0-26-16-45-40-45Z"
-        fill="url(#sil)"
-        stroke="var(--color-fg)"
-        strokeOpacity="0.18"
-        strokeDasharray="4 5"
+        d="M130 22c-22 0-37 17-37 41 0 15 6 28 16 36l-3 12c-38 7-62 25-70 79h188c-8-54-32-72-70-79l-3-12c10-8 16-21 16-36 0-24-15-41-37-41Z"
+        fill={color}
+        fillOpacity="0.07"
+        stroke={color}
+        strokeOpacity="0.6"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
       />
     </svg>
   )

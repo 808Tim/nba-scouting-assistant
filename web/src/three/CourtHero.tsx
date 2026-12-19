@@ -1,7 +1,7 @@
 // The hero: a dark arena, one spotlit half court and a ball that answers the question.
 // dribble = the scout is thinking; swish = the answer passed the verifier; rimout = it did not.
-import { Canvas, useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useTheme } from '../lib/theme'
 import { BALL_R, BASELINE_Z, COURT_D, COURT_W, RIM_R, RIM_Y, ballTexture, courtTexture, crowdGeometry, netGeometry } from './court'
@@ -26,9 +26,12 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
 }) {
   // Light theme: the house lights are on (light hall, bright ambient, no visible beam).
   const light = useTheme() === 'light'
-  const hall = light ? '#dde3ea' : '#0e1116'
+  const hall = light ? '#eef2f6' : '#0e1116'
+  // Hidden until the first frame is on screen, then faded in: no hard pop when the page opens.
+  const [shown, setShown] = useState(false)
   return (
     <Canvas
+      style={{ opacity: shown ? 1 : 0, transition: `opacity ${still ? 250 : 900}ms ease-out` }}
       shadows
       dpr={[1, 2]}
       camera={{ position: [-3.0, 2.5, 7.4], fov: 40, near: 0.1, far: 80 }}
@@ -36,10 +39,12 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
         gl.toneMappingExposure = 1.05
+        requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
       }}
     >
       <color attach="background" args={[hall]} />
       <fog attach="fog" args={[hall, view === 'near' ? 12 : 20, view === 'near' ? 30 : 46]} />
+      <Exposure value={light ? 0.9 : 1.05} />
       <CameraRig view={view} from={still ? undefined : from} still={still} />
       <Lights light={light} />
       <Floor light={light} />
@@ -136,26 +141,44 @@ function Lights({ light }: { light: boolean }) {
         position={[SPOT[0] + 0.6, 7.5, SPOT[2] + 1.2]}
         angle={0.24}
         penumbra={0.9}
-        intensity={260}
+        intensity={light ? 90 : 260}
         distance={20}
         decay={2}
         color="#ffd2a1"
-        castShadow
+        castShadow={!light} // by day only the sun casts shadows: one shadow per object
         shadow-mapSize={[512, 512]}
         shadow-bias={-0.0004}
       />
-      <ambientLight intensity={light ? 1.0 : 0.18} />
-      <hemisphereLight args={light ? ['#ffffff', '#9c8a72', 1.1] : ['#5d6b80', '#1a0f08', 0.25]} />
+      <ambientLight intensity={light ? 0.45 : 0.18} />
+      <hemisphereLight args={light ? ['#f2f6ff', '#a8865c', 1.0] : ['#5d6b80', '#1a0f08', 0.25]} />
+      {/* daylight through the high windows: one sun with a crisp shadow, so the scene has depth */}
+      {light && (
+        <directionalLight
+          position={[-3.5, 15, 6]}
+          intensity={2.1}
+          color="#fff6ea"
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.02}
+          shadow-camera-left={-9}
+          shadow-camera-right={9}
+          shadow-camera-top={9}
+          shadow-camera-bottom={-9}
+          shadow-camera-near={1}
+          shadow-camera-far={40}
+        />
+      )}
       <spotLight
         ref={spot}
         position={[0.3, 10.5, 1.6]}
         angle={0.6}
         penumbra={0.85}
-        intensity={620}
+        intensity={light ? 220 : 620}
         distance={30}
         decay={2}
         color="#ffe2c2"
-        castShadow
+        castShadow={!light}
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
       />
@@ -170,6 +193,16 @@ function Lights({ light }: { light: boolean }) {
   )
 }
 
+/** Tone-mapping exposure per theme (set on the renderer, so it follows a theme switch). By day a
+ *  lower exposure keeps the hardwood and the stanchion from washing out against the bright hall. */
+function Exposure({ value }: { value: number }) {
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    get().gl.toneMappingExposure = value
+  }, [get, value])
+  return null
+}
+
 function Floor({ light }: { light: boolean }) {
   const map = useMemo(() => courtTexture(), [])
   return (
@@ -181,7 +214,8 @@ function Floor({ light }: { light: boolean }) {
       {/* everything outside the lines fades into the dark */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 2]} receiveShadow>
         <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color={light ? '#c3cad4' : '#14110e'} roughness={0.9} />
+        {/* as at night, the floor outside the lines melts into the hall: the court is a lit island */}
+        <meshStandardMaterial color={light ? '#dfe5ec' : '#14110e'} roughness={0.9} />
       </mesh>
     </>
   )
@@ -189,7 +223,7 @@ function Floor({ light }: { light: boolean }) {
 
 const steelDark = new THREE.MeshStandardMaterial({ color: '#232a34', roughness: 0.55, metalness: 0.4 })
 // With the lights on a near-black stanchion is the darkest thing in view; a light grey one recedes.
-const steelLight = new THREE.MeshStandardMaterial({ color: '#b4bcc7', roughness: 0.6, metalness: 0.2 })
+const steelLight = new THREE.MeshStandardMaterial({ color: '#8f9aa8', roughness: 0.5, metalness: 0.25 })
 const white = new THREE.MeshStandardMaterial({ color: '#f2efe9', roughness: 0.4, emissive: '#f2efe9', emissiveIntensity: 0.08 })
 
 function Hoop({ cue, light }: { cue: CourtCue; light: boolean }) {
