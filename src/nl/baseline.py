@@ -29,7 +29,8 @@ INTENT_RULES = [  # first match wins, order matters
 
 
 def _norm(s: str) -> str:
-    return re.sub(r"\s+", " ", unidecode(s).lower().replace(".", "").replace("'", "").replace("-", " ")).strip()
+    s = unidecode(s).lower().replace(".", "").replace("'", "")
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", s)).strip()  # "?", ",", "-" split words
 
 
 @lru_cache(maxsize=None)
@@ -47,7 +48,7 @@ def _names() -> tuple[dict[str, str], dict[str, str]]:
 
 def find_player(question: str) -> str | None:
     """Longest full player name in the question, else a unique recent last name."""
-    q = f" {_norm(question)} "
+    q = f" {_norm(re.sub(r"['’]s\b", '', question))} "  # "Jr.'s" -> "Jr", not "Jrs"
     full, last = _names()
     hits = [n for k, n in full.items() if f" {k} " in q]
     if hits:
@@ -73,6 +74,10 @@ def parse_dict(question: str) -> dict:
     elif player and intent == "search":
         out["intent"] = intent = "potential"  # "tell me about X" with no other cue
         out["player"] = player
+    elif not player and intent in ("potential", "salary") and re.search(
+            r"\bguards?\b|\bforwards?\b|\bcent(?:er|re)s?\b|\bplayers\b|\bwho\b|\bwhich\b|\bmost\b|\bbest\b", q):
+        # "which forwards have the highest potential", "most underpaid guards": a ranked list, not one player
+        out["intent"] = intent = "search"
 
     if re.search(r"\bguards?\b|\bpoint guards?\b|\bshooting guards?\b|\bpg\b|\bsg\b", q):
         out["position"] = "G"
@@ -132,3 +137,32 @@ def parse_dict(question: str) -> dict:
         key = "contract_season" if intent == "contract" else "season"
         out[key] = int(m.group(1))
     return out
+
+
+# Words that only make sense in a question about basketball players, teams, pay or the draft.
+_DOMAIN = re.compile(
+    r"\b(?:nba|basketball|players?|guards?|forwards?|cent(?:er|re)s?|wings?|bigs?|rookies?|prospects?|draft\w*|picks?"
+    r"|teams?|rosters?|season|stats?|bpm|points?|rebounds?|assists?|minutes|ppg|rpg|apg|per game|starters?|bench"
+    r"|salar\w*|paid|pay|contracts?|cap|money|cheap\w*|bargains?|overpaid|underpaid|value|worth"
+    r"|potential|upside|scout\w*|similar|comps?|career|lakers|celtics|warriors|knicks|bulls|heat|spurs|nets|bucks"
+    r"|suns|mavericks|mavs|nuggets|thunder|clippers|kings|rockets|grizzlies|pelicans|jazz|timberwolves|wolves"
+    r"|blazers|trail blazers|hornets|hawks|magic|pistons|pacers|cavaliers|cavs|raptors|wizards|76ers|sixers)\b")
+
+
+def on_topic(question: str) -> bool:
+    """Is this a question the scout can answer? A player name, a basketball word or a filter
+    (age, salary) is enough. Off-topic text would otherwise fall through to the default ranked list."""
+    if find_player(question) or _DOMAIN.search(question.lower()):
+        return True
+    return any(k != "intent" for k in parse_dict(question))
+
+
+_FOLLOW_UP = re.compile(
+    r"^(?:and|or|but|also|only|just|same|now|then|instead|what about|how about|what if)\b"
+    r"|\b(?:he|him|his|they|them|their|that one|those|these|instead|same|younger|older|cheaper|more|fewer|less)\b")
+
+
+def follow_up(question: str) -> bool:
+    """Does this read as a follow-up to the previous question ("and under 25?", "what about his salary")?"""
+    return bool(_FOLLOW_UP.search(question.lower().strip()))
+
