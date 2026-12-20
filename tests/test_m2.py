@@ -75,6 +75,27 @@ def test_calibration_and_threshold(rows):
     assert f1[m2.best_threshold(y, q)] == max(f1.values())
 
 
+def test_logistic_penalty_in_old_and_new_sklearn(monkeypatch):
+    """alpha is passed on if LogisticRegression has it (scikit-learn >= 1.10), otherwise C = 1 / alpha."""
+    class New:
+        def __init__(self, *, alpha=1.0, C="deprecated", max_iter=100, random_state=None):
+            self.got = {"alpha": alpha, "C": C, "random_state": random_state}
+
+    class Old:
+        def __init__(self, *, C=1.0, max_iter=100, random_state=None):
+            self.got = {"C": C, "random_state": random_state}
+
+    def built():
+        return m2.make_model("LogisticRegression", {"alpha": 250.0}, m2.NAME_B)["model"]
+
+    real = built().get_params()  # the installed version
+    assert real["alpha"] == 250 if "alpha" in real else real["C"] == pytest.approx(1 / 250)
+    monkeypatch.setattr(m2, "LogisticRegression", New)
+    assert built().got == {"alpha": 250.0, "C": "deprecated", "random_state": m2.SEED}
+    monkeypatch.setattr(m2, "LogisticRegression", Old)
+    assert built().got == {"C": pytest.approx(1 / 250), "random_state": m2.SEED}
+
+
 def test_class_weights_balance_the_classes(rows):
     tr, _ = rows
     w, y = m2.weights(tr, m2.NAME_B), tr["starter_t2"] == 1
