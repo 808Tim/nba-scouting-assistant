@@ -73,10 +73,13 @@ function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }
   const profile = useQuery({ queryKey: ['player', id], queryFn: () => api.player(id) })
   const sim = useQuery({ queryKey: ['simulate', id], queryFn: () => api.simulatePlayer(id), retry: false })
   const p = profile.data
+  const simData = sim.data
+  // The heavy blocks mount one per frame (see useStaged): all at once they blocked the page ~120 ms.
+  const stage = useStaged(3, simData)
   const draftYear = p?.draft_year ?? null
 
   // Year k after the draft is the season that starts in draft_year + k - 1.
-  const seasons = sim.data && draftYear ? sim.data.years.map((y) => draftYear + y.year - 1) : undefined
+  const seasons = simData && draftYear ? simData.years.map((y) => draftYear + y.year - 1) : undefined
   const bySeason = new Map(p?.career.map((c) => [c.season, c]) ?? [])
   const actualBpm = seasons?.map((s) => bySeason.get(s)?.bpm ?? null)
   const actualPay = seasons?.map((s) => bySeason.get(s)?.salary ?? null)
@@ -89,7 +92,7 @@ function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }
         <PlayerPicker onPick={(h) => onPick(h.player_id)} placeholder="Simulate another player" />
         {profile.isLoading && <Loading rows={2} height="h-16" />}
         {p && <PlayerCard p={p} />}
-        {sim.data && <Summary r={sim.data} />}
+        {simData && <Summary r={simData} />}
         {p && !p.draft_pick && <p className="text-sm text-muted">He was not drafted, so there is no draft slot to simulate from.</p>}
       </section>
 
@@ -100,7 +103,7 @@ function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }
             <p className="text-sm text-muted">Pick a player drafted since 2000, or simulate a prospect.</p>
           </Section>
         )}
-        {sim.data && (
+        {simData && (
           <>
             <Section
               title="Box plus-minus by season"
@@ -111,13 +114,17 @@ function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }
               }
               action={<Legend actual={actualBpm?.some((v) => v != null) ?? false} />}
             >
-              <SimFanChart years={sim.data.years} labels={labels} actual={actualBpm} />
+              {stage >= 1 ? <SimFanChart years={simData.years} labels={labels} actual={actualBpm} /> : <div className="h-[280px]" />}
             </Section>
             <Section title="Salary path" note="Fair salary for the typical outcome, at today's cap. The round dots are his real salary.">
-              <SimSalaryChart years={sim.data.years} labels={labels} actual={actualPay} />
+              {stage >= 2 ? <SimSalaryChart years={simData.years} labels={labels} actual={actualPay} /> : <div className="h-[220px]" />}
             </Section>
-            <YearTable r={sim.data} labels={labels} />
-            <Analogs r={sim.data} />
+            {stage >= 3 && (
+              <>
+                <YearTable r={simData} labels={labels} />
+                <Analogs r={simData} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -221,6 +228,22 @@ function Analogs({ r }: { r: SimulateResult }) {
       </ul>
     </Section>
   )
+}
+
+/**
+ * How many of `total` heavy blocks to show: one more each frame, starting again when `key` changes.
+ * Each block then mounts in its own short task instead of one long one that freezes the page.
+ */
+function useStaged(total: number, key: unknown): number {
+  const [state, setState] = useState({ key, n: 0 })
+  if (state.key !== key) setState({ key, n: 0 }) // React's "adjust state on change" pattern
+  const n = state.key === key ? state.n : 0
+  useEffect(() => {
+    if (n >= total) return
+    const id = requestAnimationFrame(() => setState((s) => ({ ...s, n: s.n + 1 })))
+    return () => cancelAnimationFrame(id)
+  }, [n, total])
+  return n
 }
 
 // ---------------------------------------------------------------- a made-up prospect

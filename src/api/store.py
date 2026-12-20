@@ -1,14 +1,17 @@
 """Read access to players and model outputs for the API (T7.2).
 
-Day 1: calls the model/tool interfaces directly (they are step 0 stubs until roles A and B
-replace them). Day 5: fast paths (search, similar, potential, salary) move to
-artifacts/predictions.sqlite written by the pipeline; the method signatures here stay.
+Fast paths (search, similar, potential, salary) read artifacts/predictions.sqlite, written by
+`python -m src.pipeline`, for the season it was built for. Any other season, a player missing from
+the table, or no file at all: the model/tool interfaces are called directly, as before. simulate and
+contract are always computed on request through role B's tools. The method signatures stay.
 
 All methods return plain JSON-ready dicts/lists (NaN -> None) and raise data.PlayerNotFound.
 """
 from __future__ import annotations
 
+import json
 import math
+import sqlite3
 from functools import lru_cache
 
 import numpy as np
@@ -16,13 +19,47 @@ import pandas as pd
 from rapidfuzz import fuzz, process
 from unidecode import unidecode
 
-from src import data
+from src import data, pipeline
 from src.config import LIVE_SEASON, season_str
 from src.models import m1_similarity, m2_potential, m3_salary, m4_value
 from src.tools import explain, p1_simulator, p2_contract
 
 MODULES = {"m1": m1_similarity, "m2": m2_potential, "m3": m3_salary, "m4": m4_value,
            "shap": explain, "p1": p1_simulator, "p2": p2_contract}
+
+
+# ---------------------------------------------------------------- precomputed predictions
+
+@lru_cache(maxsize=1)
+def _db() -> tuple[pd.DataFrame, dict] | None:
+    """(predictions indexed by player_id, meta) from artifacts/predictions.sqlite, or None without the file.
+
+    Opened read-only and read once (one season, a few hundred rows); restart the API after a pipeline run."""
+    path = pipeline.DB_PATH
+    if not path.exists():
+        return None
+    con = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
+    try:
+        pred = pd.read_sql_query("SELECT * FROM predictions", con)
+        meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+    finally:
+        con.close()
+    for col in ("similar_json", "drivers_m2_json", "drivers_m3_json"):
+        pred[col] = pred[col].map(json.loads)
+    return pred.set_index("player_id"), meta
+
+
+def _pre(player_id: int, season: int) -> pd.Series | None:
+    """The precomputed row of this player-season, None if it is not in the table (then compute live)."""
+    db = _db()
+    if db is None or int(db[1]["season"]) != season or player_id not in db[0].index:
+        return None
+    return db[0].loc[player_id]
+
+
+def _season_table(season: int) -> pd.DataFrame | None:
+    db = _db()
+    return db[0] if db is not None and int(db[1]["season"]) == season else None
 
 
 def jsonable(x):
@@ -121,14 +158,20 @@ def search(position: str | None = None, age_min: float | None = None, age_max: f
     season = season or LIVE_SEASON
     ps = data.player_seasons()
     rows = ps[(ps["season"] == season) & (ps["min"] > 0)].copy()
-    vi = m4_value.value_table(season).set_index("player_id")["vi"]
-    rows["vi"] = rows["player_id"].map(vi)
-    m2 = m2_potential.predict_frame(rows).set_index("player_id")
-    m3 = m3_salary.predict_frame(rows).set_index("player_id")
-    rows["bpm_t2"] = rows["player_id"].map(m2["bpm_t2"])
-    rows["p_starter"] = rows["player_id"].map(m2["p_starter"])
-    rows["fair_usd"] = rows["player_id"].map(m3["share_hat"]) * data.cap_now()
     rows["actual_usd"] = rows["salary_pct_cap"] * data.cap_now()
+    pre = _season_table(season)
+    if pre is not None:
+        for col in ("vi", "bpm_t2", "p_starter", "fair_usd", "archetype"):
+            rows[col] = rows["player_id"].map(pre[col])
+    else:
+        vi = m4_value.value_table(season).set_index("player_id")["vi"]
+        rows["vi"] = rows["player_id"].map(vi)
+        m2 = m2_potential.predict_frame(rows).set_index("player_id")
+        m3 = m3_salary.predict_frame(rows).set_index("player_id")
+        rows["bpm_t2"] = rows["player_id"].map(m2["bpm_t2"])
+        rows["p_starter"] = rows["player_id"].map(m2["p_starter"])
+        rows["fair_usd"] = rows["player_id"].map(m3["share_hat"]) * data.cap_now()
+        rows["archetype"] = [m1_similarity.archetype(int(pid), season)["archetype"] for pid in rows["player_id"]]
     rows["gap_usd"] = rows["actual_usd"] - rows["fair_usd"]
 
     if position:
@@ -142,8 +185,7 @@ def search(position: str | None = None, age_min: float | None = None, age_max: f
     if salary_max is not None:
         rows = rows[rows["salary"] <= salary_max]
     if archetype:
-        arch = {pid: m1_similarity.archetype(pid, season)["archetype"] for pid in rows["player_id"]}
-        rows = rows[rows["player_id"].map(arch).str.lower().str.contains(archetype.lower(), regex=False)]
+        rows = rows[rows["archetype"].fillna("").str.lower().str.contains(archetype.lower(), regex=False)]
 
     key, asc = {"value": ("vi", False), "potential": ("bpm_t2", False), "bpm": ("br_bpm", False),
                 "salary": ("salary", True), "fair_gap": ("gap_usd", True)}[sort]
@@ -152,8 +194,7 @@ def search(position: str | None = None, age_min: float | None = None, age_max: f
     for _, r in rows.iterrows():
         c = _card(r)
         c.update(vi=r["vi"], bpm_t2=r["bpm_t2"], p_starter=r["p_starter"], fair_usd=r["fair_usd"],
-                 actual_usd=r["actual_usd"], gap_usd=r["gap_usd"],
-                 archetype=m1_similarity.archetype(int(r["player_id"]), season)["archetype"])
+                 actual_usd=r["actual_usd"], gap_usd=r["gap_usd"], archetype=r["archetype"])
         out.append(c)
     return jsonable({"season": season, "season_str": season_str(season), "sort": sort, "count": len(out), "players": out})
 
@@ -162,29 +203,52 @@ def similar(player_id: int, k: int = 5, season: int | None = None, cheaper: bool
             same_season: bool = True) -> dict:
     s = season_of(player_id, season)
     me = data.row(player_id, s)
-    filters = {"season": s} if same_season else {}
-    if cheaper and pd.notna(me["salary_pct_cap"]):
-        filters["max_salary_share"] = float(me["salary_pct_cap"])
-    hits = m1_similarity.similar(player_id, s, k=k, filters=filters)
+    cheaper = cheaper and pd.notna(me["salary_pct_cap"])
+    pre = _pre(player_id, s)
+    if pre is not None and same_season and k <= pipeline.SIMILAR_K and pd.notna(pre["archetype_id"]):
+        hits = pre["similar_json"]["cheaper" if cheaper else "all"][:k]
+        arch = {"archetype_id": int(pre["archetype_id"]), "archetype": pre["archetype"]}
+    else:
+        filters = {"season": s} if same_season else {}
+        if cheaper:
+            filters["max_salary_share"] = float(me["salary_pct_cap"])
+        hits = m1_similarity.similar(player_id, s, k=k, filters=filters)
+        arch = m1_similarity.archetype(player_id, s)
+    table = _season_table(s)
     items = []
     for h in hits:
         c = _card(data.row(h["player_id"], h["season"]))
-        c.update(sim=h["sim"], archetype=m1_similarity.archetype(h["player_id"], h["season"])["archetype"])
+        known = table is not None and h["season"] == s and h["player_id"] in table.index
+        c.update(sim=h["sim"], archetype=table.at[h["player_id"], "archetype"] if known
+                 else m1_similarity.archetype(h["player_id"], h["season"])["archetype"])
         items.append(c)
-    return jsonable({"player": _card(me), "archetype": m1_similarity.archetype(player_id, s), "similar": items})
+    return jsonable({"player": _card(me), "archetype": arch, "similar": items})
 
 
 def potential(player_id: int, season: int | None = None) -> dict:
     s = season_of(player_id, season)
-    return jsonable({"player": _card(data.row(player_id, s)), **m2_potential.potential(player_id, s),
-                     "drivers": explain.top_drivers(player_id, s, "m2a"),
-                     "drivers_starter": explain.top_drivers(player_id, s, "m2b")})
+    pre = _pre(player_id, s)
+    if pre is not None and pd.notna(pre["bpm_t2"]):
+        out = {"bpm_t2": pre["bpm_t2"], "p_starter": pre["p_starter"],
+               "drivers": pre["drivers_m2_json"]["m2a"], "drivers_starter": pre["drivers_m2_json"]["m2b"]}
+    else:
+        out = {**m2_potential.potential(player_id, s), "drivers": explain.top_drivers(player_id, s, "m2a"),
+               "drivers_starter": explain.top_drivers(player_id, s, "m2b")}
+    return jsonable({"player": _card(data.row(player_id, s)), **out})
 
 
 def salary(player_id: int, season: int | None = None) -> dict:
     s = season_of(player_id, season)
-    return jsonable({"player": _card(data.row(player_id, s)), **m3_salary.fair_salary(player_id, s),
-                     "cap_now": data.cap_now(), "drivers": explain.top_drivers(player_id, s, "m3")})
+    row = data.row(player_id, s)
+    pre = _pre(player_id, s)
+    if pre is not None and pd.notna(pre["fair_share"]):
+        # the pipeline stored m3_salary.fair_salary's numbers: both amounts at today's cap, gap = actual - fair
+        actual = None if pd.isna(row["salary_pct_cap"]) else float(row["salary_pct_cap"]) * data.cap_now()
+        out = {"share": pre["fair_share"], "usd": pre["fair_usd"], "actual": actual,
+               "gap": None if pd.isna(pre["gap"]) else pre["gap"], "drivers": pre["drivers_m3_json"]}
+    else:
+        out = {**m3_salary.fair_salary(player_id, s), "drivers": explain.top_drivers(player_id, s, "m3")}
+    return jsonable({"player": _card(row), **out, "cap_now": data.cap_now()})
 
 
 def simulate(player_id: int | None = None, draft_pick: int | None = None, age: float | None = None) -> dict:
@@ -208,6 +272,10 @@ def contract(player_id: int, contract_id: str | None = None) -> dict:
 
 def health() -> dict:
     ps = data.player_seasons()
+    db = _db()
     return {"status": "ok", "live_season": season_str(LIVE_SEASON), "data_seasons": [
         season_str(int(ps["season"].min())), season_str(int(ps["season"].max()))],
-        "models": {k: {"stub": bool(getattr(m, "IS_STUB", False))} for k, m in MODULES.items()}}
+        "models": {k: {"stub": bool(getattr(m, "IS_STUB", False))} for k, m in MODULES.items()},
+        "predictions": None if db is None else {
+            "season": season_str(int(db[1]["season"])), "built_at": db[1].get("built_at"),
+            "players": int(db[1].get("players", 0)), "model_versions": json.loads(db[1].get("model_versions", "{}"))}}
