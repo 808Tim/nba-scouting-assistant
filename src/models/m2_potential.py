@@ -35,8 +35,9 @@ LightGBM needs the OpenMP runtime on macOS: `brew install libomp`.
 """
 from __future__ import annotations
 
+import inspect
 import logging
-from functools import lru_cache, partial
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -170,13 +171,19 @@ class Comparables(RegressorMixin, BaseEstimator):
         return np.array([self.y_[i].mean() for i in self.neighbours(df)])
 
 
+def _logistic(alpha: float, **params) -> LogisticRegression:
+    """LogisticRegression with penalty alpha. scikit-learn < 1.10 has no alpha, there the same model is C = 1 / alpha."""
+    new = "alpha" in inspect.signature(LogisticRegression).parameters
+    return LogisticRegression(max_iter=10_000, **({"alpha": alpha} if new else {"C": 1 / alpha}), **params)
+
+
 def make_model(name: str, params: dict, task: str = NAME_A):
     """Unfitted model. RandomForest and LightGBM are regressors for M2a and classifiers for M2b.
     The seed is SEED unless params hold a random_state."""
     reg = task == NAME_A
     seed = {} if "random_state" in params else {"random_state": SEED}
     if name in ("Ridge", "LogisticRegression"):
-        linear = (Ridge if reg else partial(LogisticRegression, max_iter=10_000))(**seed, **params)
+        linear = (Ridge if reg else _logistic)(**seed, **params)
         return Pipeline([("inputs", scaled_inputs()), ("model", linear)])
     if name == "Minutes":  # M2b baseline
         return Pipeline([("inputs", ColumnTransformer([("num", StandardScaler(), ["min"])])),
@@ -213,7 +220,7 @@ def score(model, df: pd.DataFrame, task: str = NAME_A) -> np.ndarray:
 def search_space(task: str = NAME_A) -> dict[str, list[dict]]:
     """Candidates per model: grids for the one- and two-parameter models, seeded random search for the others.
     Ranges: A_players.md (doc Table 5). It gives none for a single tree, which uses the forest's ranges.
-    LogisticRegression: alpha = 1 / C, the same range (scikit-learn 1.10 deprecates C)."""
+    LogisticRegression: alpha = 1 / C, the same range (see _logistic)."""
     rng = np.random.default_rng(SEED)
 
     def ints(lo, hi):
