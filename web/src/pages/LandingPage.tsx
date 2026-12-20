@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'motion/react'
-import { Suspense, lazy, useState } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
-import ErrorBoundary from '../components/ErrorBoundary'
 import ThemeToggle from '../components/ThemeToggle'
 import { BallMark, NavIcon } from '../components/nav'
 import { TABS } from '../lib/tabs'
 
-const CourtHero = lazy(() => import('../three/CourtHero'))
+import type { CourtCue } from '../three/CourtHero'
+import PersistentCourt from '../three/PersistentCourt'
+
+const IDLE: CourtCue = { kind: 'idle', id: 0 }
 
 const icon = (to: string) => TABS.find((t) => t.to === to)!.icon
 const EXAMPLE = 'Who are the most underpaid guards under 25?'
@@ -39,11 +41,9 @@ export default function LandingPage() {
   return (
     <div className="relative min-h-screen">
       <div className="fixed inset-0" aria-hidden>
-        <ErrorBoundary fallback={<div className="h-full bg-[radial-gradient(ellipse_at_70%_30%,color-mix(in_oklab,var(--color-ball)_22%,var(--color-arena))_0%,var(--color-arena)_65%)]" />}>
-          <Suspense fallback={null}>
-            <CourtHero cue={{ kind: 'idle', id: 0 }} view={leaving ? 'mid' : 'far'} still={reduced} />
-          </Suspense>
-        </ErrorBoundary>
+        {/* under the canvas while it loads, and instead of it if WebGL fails */}
+        <div className="h-full bg-[radial-gradient(ellipse_at_70%_30%,color-mix(in_oklab,var(--color-ball)_22%,var(--color-arena))_0%,var(--color-arena)_65%)]" />
+        <PersistentCourt cue={IDLE} view={leaving ? 'mid' : 'far'} still={!!reduced} />
         {/* darkens the left side, where the text sits, and the bottom, where the cards scroll in */}
         <div
           className="pointer-events-none absolute inset-0"
