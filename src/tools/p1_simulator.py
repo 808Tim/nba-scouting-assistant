@@ -53,6 +53,30 @@ def _slot_interval(pick: int, as_of: int, history: pd.DataFrame) -> tuple[float,
     return float(low), float(high)
 
 
+def conformal_widening_factor(p10, p90, actual, coverage: float = 0.80) -> float:
+    """Finite-sample split-conformal scale for symmetric intervals around their midpoint.
+
+    Inputs are held-out earlier-cohort interval bounds and outcomes. The normalized
+    nonconformity score is distance outside the interval divided by its half-width.
+    Returns at least 1.0. Raises when there are too few valid calibration cases for
+    the requested finite-sample quantile; callers should then report uncalibrated.
+    """
+    if not 0 < coverage < 1:
+        raise ValueError("coverage must be between 0 and 1")
+    lo, hi, y = np.broadcast_arrays(np.asarray(p10, float), np.asarray(p90, float), np.asarray(actual, float))
+    valid = np.isfinite(lo) & np.isfinite(hi) & np.isfinite(y) & (hi > lo)
+    if not valid.any():
+        raise ValueError("no valid conformal calibration rows")
+    half = (hi[valid] - lo[valid]) / 2
+    center = (hi[valid] + lo[valid]) / 2
+    scores = np.maximum(np.abs(y[valid] - center) - half, 0.0) / half
+    rank = int(np.ceil((len(scores) + 1) * coverage))
+    if rank > len(scores):
+        raise ValueError("too few calibration rows for finite-sample conformal quantile")
+    q = float(np.sort(scores)[rank - 1])
+    return max(1.0, 1.0 + q)
+
+
 @lru_cache(maxsize=1)
 def _salary_share() -> dict[tuple[str, int], float]:
     mapping = data.bref_to_player_id()[["bref_id", "player_id"]]
@@ -211,10 +235,13 @@ def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
     # use the same production/share formula, normalized to the league's historical median.
     for k in range(YEARS):
         p10, p50, p90 = np.percentile(shifted_bpm[:, k], [10, 50, 90])
-        if k == 2:
-            slot_interval = _slot_interval(pick, as_of, _slot_history())
-            if slot_interval is not None:
-                p10, p90 = min(p10, slot_interval[0]), max(p90, slot_interval[1])
+        interval_scale = float((profile or {}).get("interval_scale", 1.0))
+        if not np.isfinite(interval_scale) or interval_scale < 1.0:
+            raise ValueError("profile.interval_scale must be finite and >= 1")
+        if k == 2 and interval_scale > 1:
+            half = (p90 - p10) / 2
+            center = (p90 + p10) / 2
+            p10, p90 = center - interval_scale * half, center + interval_scale * half
         market_share = actual_share[:, k]
         fair_share_k = fair_shares[:, k]
         if not np.isfinite(fair_share_k).any():
