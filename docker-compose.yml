@@ -1,0 +1,40 @@
+# Local run promised in the methodology document (T7.4):
+#
+#   docker compose run --rm trainer    # once per season: trains M1-M3 and writes predictions.sqlite
+#   docker compose up                  # api + web: http://localhost:8080 (site), :8000/docs (API)
+#
+# The trainer has its own profile, so a plain `up` does not retrain: run it once before the first
+# `up` (or reuse an ./artifacts filled by the venv run). Models and predictions live in ./artifacts
+# on the host (shared volume), the same folder the local venv run uses.
+# Secrets come from .env (copy .env.example); without a key /ask answers with the offline parser.
+
+services:
+  trainer:
+    build: {context: ., target: base}
+    image: nba-scouting-api:local
+    command: ["python", "-m", "src.pipeline"]
+    env_file: [{path: .env, required: false}]
+    volumes:
+      - ./artifacts:/app/artifacts
+    profiles: ["train"]  # not started by a plain `docker compose up`; see the commands above
+
+  api:
+    build: {context: ., target: base}
+    image: nba-scouting-api:local
+    env_file: [{path: .env, required: false}]
+    environment:
+      CORS_ORIGINS: http://localhost:8080
+    volumes:
+      - ./artifacts:/app/artifacts
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+
+  web:
+    build: ./web
+    ports: ["8080:80"]
+    depends_on:
+      api: {condition: service_started}

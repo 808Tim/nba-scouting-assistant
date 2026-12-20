@@ -1,0 +1,22 @@
+# Runtime of the API image only (Dockerfile). The full dev set is requirements.txt.
+# Pinned to the versions in venv: the models in artifacts/ are trained locally and unpickled
+# in the image, so scikit-learn / LightGBM / XGBoost / SHAP must match exactly.
+pandas==3.1.2
+numpy==2.5.5
+pyarrow==26.0.1
+PyYAML==6.0.5
+scipy==1.18.1
+scikit-learn==1.10.0
+lightgbm==4.7.0
+xgboost==3.4.1
+shap==0.54.1
+joblib==1.6.0
+threadpoolctl==3.8.0
+RapidFuzz==3.14.7
+Unidecode==1.4.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+fastapi==0.168.1
+uvicorn==0.57.0
+httpx==0.29.0
+google-genai==3.11.1
