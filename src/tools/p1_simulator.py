@@ -1,4 +1,11 @@
-"""P1: historical analog rookie-career simulator (T5.2, methodology Algorithm 1)."""
+"""P1: historical analog rookie-career simulator (T5.2, methodology Algorithm 1).
+
+P1 cannot use M1's career-space similarity for draft prospects because M1 needs
+rookie-season outcomes. Instead, both player and profile requests rank analogs
+only by draft-day age, pick, height, weight, wingspan, and position. A profile
+has no rookie M2 forecast, so its analog BPM shift is zero. Analogs without a
+season forecast also receive zero shift.
+"""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -8,7 +15,7 @@ import pandas as pd
 
 from src import data
 from src.config import LIVE_SEASON
-from src.models import m1_similarity, m2_potential, m3_salary, m4_value
+from src.models import m2_potential, m3_salary, m4_value
 
 IS_STUB = False
 N_ANALOGS = 25
@@ -19,13 +26,108 @@ FULL_SEASON_MIN = 82 * 48
 
 
 @lru_cache(maxsize=None)
+def _draft_input_table() -> pd.DataFrame:
+    """B-Ref draft records enriched with available pre-draft bio/combine inputs."""
+    bref = data.bref_players().copy()
+    player_cols = data.players()[["bref_id", "player_id", "position", "position_bref", "height_in",
+                                  "weight_lb", "wingspan_in"]].drop_duplicates("bref_id").rename(columns={
+                                      "position": "position_player", "position_bref": "position_bref_player",
+                                      "height_in": "height_in_player", "weight_lb": "weight_lb_player"})
+    combine = data.draft_combine()[["player_id", "draft_year", "height_w_shoes", "height_wo_shoes",
+                                    "weight", "wingspan"]].dropna(subset=["player_id"])
+    combine = (combine.sort_values("draft_year", na_position="last")
+               .drop_duplicates("player_id", keep="first")
+               .drop(columns="draft_year"))
+    out = bref.merge(player_cols, on="bref_id", how="left", suffixes=("_bref", "_player"))
+    out = out.merge(combine, on="player_id", how="left")
+    out["draft_age"] = pd.to_numeric(out["draft_year"], errors="coerce") - pd.to_numeric(
+        out["birth_year"], errors="coerce")
+    out["height_in"] = (pd.to_numeric(out["height_w_shoes"], errors="coerce")
+                        .combine_first(pd.to_numeric(out["height_wo_shoes"], errors="coerce"))
+                        .combine_first(pd.to_numeric(out["height_in_player"], errors="coerce"))
+                        .combine_first(pd.to_numeric(out["height_in"], errors="coerce")))
+    out["weight_lb"] = (pd.to_numeric(out["weight"], errors="coerce")
+                        .combine_first(pd.to_numeric(out["weight_lb_player"], errors="coerce"))
+                        .combine_first(pd.to_numeric(out["weight_lb"], errors="coerce")))
+    out["wingspan_in"] = (pd.to_numeric(out["wingspan"], errors="coerce")
+                          .combine_first(pd.to_numeric(out["wingspan_in"], errors="coerce")))
+    out["position"] = (out["position_player"].fillna("").replace("", np.nan)
+                       .combine_first(out["position_bref_player"].fillna("").replace("", np.nan))
+                       .combine_first(out["pos"].fillna("").replace("", np.nan)))
+    return out[["bref_id", "draft_year", "draft_pick", "draft_age", "height_in", "weight_lb",
+                "wingspan_in", "position", "player_id"]].drop_duplicates("bref_id")
+
+
+@lru_cache(maxsize=None)
 def _pool() -> pd.DataFrame:
     """Players drafted 2000 through LIVE_SEASON-5 with a full five-year window."""
-    bp = data.bref_players()
-    p = bp[bp["draft_pick"].notna() & bp["draft_year"].between(2000, LIVE_SEASON - YEARS)].copy()
-    p["draft_age"] = p["draft_year"] - p["birth_year"]
+    p = _draft_input_table()
+    p = p[p["draft_pick"].notna() & p["draft_year"].between(2000, LIVE_SEASON - YEARS)]
     return p.dropna(subset=["draft_age", "draft_pick"])[
-        ["bref_id", "draft_year", "draft_pick", "draft_age"]].drop_duplicates("bref_id").reset_index(drop=True)
+        ["bref_id", "draft_year", "draft_pick", "draft_age", "height_in", "weight_lb",
+         "wingspan_in", "position", "player_id"]].reset_index(drop=True)
+
+
+def _profile_from_inputs(pick: int, age: float, inputs: dict | None = None) -> dict:
+    """Normalize optional draft-day inputs; unavailable physical fields stay missing."""
+    inputs = inputs or {}
+    position = next((inputs[key] for key in ("position", "position_bref", "pos")
+                     if inputs.get(key) is not None and pd.notna(inputs.get(key)) and str(inputs.get(key)).strip()), None)
+    return {"draft_pick": pick, "draft_age": age,
+            "height_in": inputs.get("height_in"), "weight_lb": inputs.get("weight_lb"),
+            "wingspan_in": inputs.get("wingspan_in"),
+            "position": position}
+
+
+def _select_analogs(pool: pd.DataFrame, pick: int, age: float, inputs: dict | None,
+                    last_known_draft: int) -> pd.DataFrame:
+    """Select the nearest draft-day profiles after the required age/pick filter."""
+    candidates = pool[
+        pool["draft_year"].le(int(last_known_draft))
+        & ((pool["draft_age"] - float(age)).abs() <= AGE_TOL)
+        & ((pool["draft_pick"] - int(pick)).abs() <= PICK_TOL)
+    ].copy()
+    if candidates.empty:
+        return candidates
+    target = _profile_from_inputs(int(pick), float(age), inputs)
+    # Distance weights: age 1.0, pick 1.0, height 0.75, weight 0.5,
+    # wingspan 0.75, position 0.5. Numeric differences are standardized by
+    # the donor-pool standard deviation; missing dimensions are omitted per pair.
+    numeric_weights = {"draft_age": 1.0, "draft_pick": 1.0, "height_in": 0.75,
+                       "weight_lb": 0.5, "wingspan_in": 0.75}
+    squared = np.zeros(len(candidates), dtype=float)
+    total_weight = np.zeros(len(candidates), dtype=float)
+    for col, weight in numeric_weights.items():
+        target_value = pd.to_numeric(pd.Series([target[col]]), errors="coerce").iloc[0]
+        values = pd.to_numeric(candidates[col], errors="coerce").to_numpy(float)
+        if not np.isfinite(target_value):
+            continue
+        valid = np.isfinite(values)
+        scale = float(pd.to_numeric(pool[col], errors="coerce").std(ddof=0))
+        if not np.isfinite(scale) or scale <= 0:
+            scale = 1.0
+        squared[valid] += weight * ((values[valid] - float(target_value)) / scale) ** 2
+        total_weight[valid] += weight
+    position = target["position"]
+    if pd.notna(position) and str(position).strip():
+        valid = candidates["position"].notna().to_numpy()
+        mismatch = candidates["position"].fillna("").astype(str).str.upper().to_numpy() != str(position).upper()
+        squared[valid] += 0.5 * mismatch[valid].astype(float)
+        total_weight[valid] += 0.5
+    candidates["_distance"] = np.sqrt(squared / np.maximum(total_weight, 1e-12))
+    return candidates.sort_values(["_distance", "draft_year", "bref_id"],
+                                  ascending=[True, False, True], kind="mergesort").head(N_ANALOGS).copy()
+
+
+def _shift_played_bpm(bpm: float, minutes: float, shift: float) -> float:
+    """Shift played analog outcomes only; absent/low-minute years stay at replacement."""
+    try:
+        bpm, minutes, shift = float(bpm), float(minutes), float(shift)
+    except (TypeError, ValueError):
+        return float(data.REPLACEMENT_BPM)
+    if not np.isfinite(minutes) or minutes < 250 or not np.isfinite(bpm):
+        return float(data.REPLACEMENT_BPM)
+    return float(bpm + shift)
 
 
 @lru_cache(maxsize=1)
@@ -81,45 +183,30 @@ def conformal_widening_factor(p10, p90, actual, coverage: float = 0.80) -> float
 def _calibration_rows() -> pd.DataFrame:
     """Raw analog intervals and outcomes for historical draft cohorts.
 
-    The interval for each cohort is made from the same age/pick analog selection
-    used by P1. The M2 forecast shift is applied from the analog forecasts, and
-    outcomes are replacement BPM when a player did not reach 250 minutes.
+    The interval for each cohort uses the same draft-input selection as P1.
+    These are profile forecasts, so there is no target M2 forecast and no shift.
+    Outcomes are replacement BPM when a player did not reach 250 minutes.
     """
     donors = _pool()
-    targets = data.bref_players().dropna(subset=["bref_id", "draft_year", "draft_pick", "birth_year"]).copy()
+    targets = _draft_input_table().dropna(subset=["bref_id", "draft_year", "draft_pick", "draft_age"]).copy()
     targets["draft_year"] = targets["draft_year"].astype(int)
     targets["draft_pick"] = targets["draft_pick"].astype(int)
-    targets["draft_age"] = targets["draft_year"] - targets["birth_year"].astype(float)
     targets = targets[
         targets["draft_year"].between(2000, LIVE_SEASON - 1)
         & targets["draft_pick"].between(1, 60)
     ].drop_duplicates("bref_id")
 
-    forecast_keys = [(str(row.bref_id), int(row.draft_year)) for row in donors.itertuples()]
-    forecasts = _forecast_map(forecast_keys)
     season = data.bref_season().drop_duplicates(["bref_id", "season"]).set_index(["bref_id", "season"])
 
     records = []
     for target in targets.itertuples(index=False):
         cohort, pick, age, bid = int(target.draft_year), int(target.draft_pick), float(target.draft_age), str(target.bref_id)
-        cand = donors[
-            donors["draft_year"].le(min(LIVE_SEASON - YEARS, cohort - YEARS))
-            & ((donors["draft_age"] - age).abs() <= AGE_TOL)
-            & ((donors["draft_pick"] - pick).abs() <= PICK_TOL)
-        ].copy()
+        cand = _select_analogs(donors, pick, age, target._asdict(), min(LIVE_SEASON - YEARS, cohort - YEARS))
         if cand.empty:
             continue
-        cand = cand.assign(_pick_diff=(cand["draft_pick"] - pick).abs(),
-                           _age_diff=(cand["draft_age"] - age).abs()).sort_values(
-                               ["_pick_diff", "_age_diff", "draft_year"]).head(N_ANALOGS)
-        analog_forecast = [forecasts.get((str(row.bref_id), int(row.draft_year))) for row in cand.itertuples()]
-        known_forecasts = [value for value in analog_forecast if value is not None and np.isfinite(value)]
-        target_forecast = float(np.median(known_forecasts)) if known_forecasts else None
         matrix = np.full((len(cand), YEARS), data.REPLACEMENT_BPM, dtype=float)
         for i, row in enumerate(cand.itertuples()):
             analog_id, analog_year = str(row.bref_id), int(row.draft_year)
-            forecast = forecasts.get((analog_id, analog_year))
-            shift = target_forecast - forecast if target_forecast is not None and forecast is not None else 0.0
             for k in range(YEARS):
                 key = (analog_id, analog_year + k)
                 if key in season.index:
@@ -128,7 +215,6 @@ def _calibration_rows() -> pd.DataFrame:
                         outcome = outcome.iloc[0]
                     if pd.notna(outcome["mp"]) and float(outcome["mp"]) >= 250 and pd.notna(outcome["bpm"]):
                         matrix[i, k] = float(outcome["bpm"])
-                matrix[i, k] += shift
         for k in range(YEARS):
             key = (bid, cohort + k)
             actual = data.REPLACEMENT_BPM
@@ -256,7 +342,9 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
     """Estimate five rookie seasons from 25 historical analogs and issue a TAKE verdict.
 
     `profile` is draft-day data: draft_pick, age, and any available combine attributes.
-    A real player_id can use that player's rookie season for M1/M2 matching.
+    Both input paths use the same draft-day analog selector. Only a known player
+    forecast can shift played analog seasons; profile and forecast-missing analogs
+    use zero shift.
     """
     pick, age, rookie_row, rookie_bid = _rookie(player_id, profile)
     pool = _pool()
@@ -264,24 +352,19 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
     # completed by that draft date are eligible, so later careers cannot leak in.
     as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
     last_known_draft = min(LIVE_SEASON - YEARS, as_of - YEARS)
-    pool = pool[pool["draft_year"] <= last_known_draft]
-    cand = pool[((pool["draft_age"] - age).abs() <= AGE_TOL) &
-                ((pool["draft_pick"] - pick).abs() <= PICK_TOL)].copy()
-    if rookie_bid is not None:
-        cand = cand[cand["bref_id"].astype(str) != rookie_bid]
+    inputs = dict(profile or {})
+    if player_id is not None:
+        hit = _draft_input_table().loc[lambda frame: frame["player_id"] == player_id]
+        if hit.empty:
+            hit = data.players().loc[lambda frame: frame["player_id"] == player_id]
+        if not hit.empty:
+            from_profile = {key: value for key, value in inputs.items()
+                            if key in {"height_in", "weight_lb", "wingspan_in", "position", "position_bref", "pos"}
+                            and value is not None and pd.notna(value)}
+            inputs = {**hit.iloc[0].to_dict(), **from_profile}
+    cand = _select_analogs(pool, pick, age, inputs, last_known_draft)
 
     bref = data.bref_season()
-    if rookie_row is not None and len(cand) > N_ANALOGS:
-        firsts = cand.merge(bref, left_on=["bref_id", "draft_year"], right_on=["bref_id", "season"], how="inner")
-        target_space = m1_similarity.career_space(rookie_row)
-        if len(firsts) and target_space.size:
-            dist = np.linalg.norm(m1_similarity.career_space(firsts) - target_space[0], axis=1)
-            cand = firsts.assign(_distance=dist).nsmallest(N_ANALOGS, "_distance")[
-                ["bref_id", "draft_year", "draft_pick", "draft_age"]]
-    if len(cand) > N_ANALOGS:
-        cand = cand.assign(_pick_diff=(cand["draft_pick"] - pick).abs(),
-                           _age_diff=(cand["draft_age"] - age).abs()).sort_values(
-                               ["_pick_diff", "_age_diff", "draft_year"]).head(N_ANALOGS)
     cand = cand.reset_index(drop=True)
     if cand.empty:
         raise data.PlayerNotFound((player_id if player_id is not None else profile, "no analogs"))
@@ -298,10 +381,6 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
     if player_id is not None and rookie_row is not None and rookie_bid is not None:
         key = (rookie_bid, int(rookie_row.iloc[0]["season"]))
         target_forecast = _forecast_map([key]).get(key)
-    if target_forecast is None and analog_forecast:
-        # A draft-day profile has no NBA season row for M2 yet. Center the M2
-        # corrections on the comparable cohort's median forecast in that case.
-        target_forecast = float(np.median(list(analog_forecast.values())))
 
     n = len(cand)
     bpm = np.full((n, YEARS), data.REPLACEMENT_BPM, dtype=float)
@@ -313,7 +392,9 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
     for i, (bid, dy) in enumerate(zip(cand["bref_id"], cand["draft_year"])):
         bid, dy = str(bid), int(dy)
         a_forecast = analog_forecast.get((bid, dy))
-        shift = (target_forecast - a_forecast) if target_forecast is not None and a_forecast is not None else 0.0
+        has_forecasts = (target_forecast is not None and a_forecast is not None
+                         and np.isfinite(target_forecast) and np.isfinite(a_forecast))
+        shift = float(target_forecast - a_forecast) if has_forecasts else 0.0
         for k in range(YEARS):
             s = dy + k
             key = (bid, s)
@@ -323,7 +404,7 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
                     minutes[i, k] = max(float(mp), 0.0)
                 if minutes[i, k] >= 250 and pd.notna(bp):
                     bpm[i, k] = float(bp)
-            shifted_bpm[i, k] = bpm[i, k] + shift
+            shifted_bpm[i, k] = _shift_played_bpm(bpm[i, k], minutes[i, k], shift)
             actual_share[i, k] = share_actual.get(key, np.nan)
             fair_shares[i, k] = fair_share.get(key, actual_share[i, k])
 
