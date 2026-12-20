@@ -1,18 +1,17 @@
 import { useMutation } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'motion/react'
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AskResponse } from '../api/types'
-import ErrorBoundary from '../components/ErrorBoundary'
 import AnswerCard, { type Turn } from '../features/ask/AnswerCard'
 import { BestValue, DataStatus, RisingYoung, Underpaid } from '../features/ask/SidePanels'
 import { samplePlaceholder, samplePrompts } from '../lib/prompts'
 import { useTypewriter } from '../lib/useTypewriter'
 import type { CourtCue } from '../three/CourtHero'
+import PersistentCourt from '../three/PersistentCourt'
 
 // three.js is ~600 KB: load it after the page itself is on screen.
-const CourtHero = lazy(() => import('../three/CourtHero'))
 
 function sessionId(): string {
   let id = sessionStorage.getItem('scout-session')
@@ -118,11 +117,7 @@ export default function AskPage() {
         <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-fg/10 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)] sm:h-[400px]">
           {/* under the canvas while it loads and fades in */}
           <div className="absolute inset-0"><HeroFallback /></div>
-          <ErrorBoundary fallback={<HeroFallback />}>
-            <Suspense fallback={null}>
-              <CourtHero cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} from={intro ? 'mid' : undefined} still={!!reduced} />
-            </Suspense>
-          </ErrorBoundary>
+          <PersistentCourt cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} from={intro ? 'mid' : undefined} still={!!reduced} />
           <div
             className="pointer-events-none absolute inset-0"
             style={{ background: 'var(--hero-scrim)' }}

@@ -17,21 +17,26 @@ type Props = {
   onArrive?: (kind: 'swish' | 'rimout') => void
 }
 
-export default function CourtHero({ cue, onArrive, view = 'near', from, still = false }: Props & {
+export default function CourtHero({ cue, onArrive, view = 'near', from, still = false, paused = false }: Props & {
   view?: CourtView
   /** Where the camera starts, if not at `view`: it then glides there. */
   from?: CourtView
   /** No drift or glide (reduced motion). */
   still?: boolean
+  /** No page shows the court now: stop rendering, keep the scene (see PersistentCourt). */
+  paused?: boolean
 }) {
   // Light theme: the house lights are on (light hall, bright ambient, no visible beam).
   const light = useTheme() === 'light'
   const hall = light ? '#eef2f6' : '#0e1116'
-  // Hidden until the first frame is on screen, then faded in: no hard pop when the page opens.
+  // The first frame waits for the shaders, compiled off the main thread (see Warmup);
+  // then the canvas fades in: no freeze and no hard pop when the page opens.
+  const [ready, setReady] = useState(false)
   const [shown, setShown] = useState(false)
   return (
     <Canvas
       style={{ opacity: shown ? 1 : 0, transition: `opacity ${still ? 250 : 900}ms ease-out` }}
+      frameloop={ready && !paused ? 'always' : 'never'}
       shadows
       dpr={[1, 2]}
       camera={{ position: [-3.0, 2.5, 7.4], fov: 40, near: 0.1, far: 80 }}
@@ -39,9 +44,14 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
         gl.toneMappingExposure = 1.05
-        requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
       }}
     >
+      <Warmup
+        onReady={() => {
+          setReady(true)
+          requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
+        }}
+      />
       <color attach="background" args={[hall]} />
       <fog attach="fog" args={[hall, view === 'near' ? 12 : 20, view === 'near' ? 30 : 46]} />
       <Exposure value={light ? 0.9 : 1.05} />
@@ -55,6 +65,26 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
       </points>
     </Canvas>
   )
+}
+
+/**
+ * Compiles every material of the scene before the first frame. compileAsync lets the GPU driver
+ * compile in parallel (KHR_parallel_shader_compile) instead of blocking the page for a few hundred
+ * ms on the first render. Shadow-pass shaders still compile on that render, but they are small.
+ */
+function Warmup({ onReady }: { onReady: () => void }) {
+  const { gl, scene, camera } = useThree()
+  const done = useRef(onReady)
+  useEffect(() => {
+    let live = true
+    gl.compileAsync(scene, camera)
+      .catch(() => undefined) // a failed warm-up only means the first frame compiles as before
+      .then(() => live && done.current())
+    return () => {
+      live = false
+    }
+  }, [gl, scene, camera])
+  return null
 }
 
 type Pose = { pos: V3; look: V3; fov: number }
