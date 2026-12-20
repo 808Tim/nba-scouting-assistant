@@ -25,11 +25,14 @@ import re
 import numpy as np
 import pandas as pd
 
-from src.config import INTERIM, MIN_MINUTES_TRAIN, PROCESSED, RAW, REPORTS, season_int
+from src.config import INTERIM, LIVE_SEASON, MIN_MINUTES_TRAIN, PROCESSED, RAW, REPORTS, SEASONS, season_int
 
 log = logging.getLogger(__name__)
 
 NBA = RAW / "nba_api"
+# training seasons: first collected season .. the season before the live one (inference only)
+TRAIN_FROM: int = int(SEASONS["collect"]["nba_api_from"])
+TRAIN_TO: int = int(LIVE_SEASON) - 1
 
 BASE_KEEP = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_COUNT", "AGE", "GP", "W", "L",
              "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB",
@@ -238,7 +241,8 @@ def player_seasons() -> tuple[pd.DataFrame, pd.DataFrame]:
         ps[f"sz_{z}_freq"] = ps[f"sz_{z}_fga"] / fga.replace(0, np.nan)
     ps["sz_c3_freq"] = ps["sz_lc3_freq"] + ps["sz_rc3_freq"]
 
-    ps["train_eligible"] = ps["min"] >= MIN_MINUTES_TRAIN
+    # live-season rows stay in the table (search, live predictions) but are never trainable
+    ps["train_eligible"] = (ps["min"] >= MIN_MINUTES_TRAIN) & ps["season"].between(TRAIN_FROM, TRAIN_TO)
     ps = ps.sort_values(["season", "player_id"]).reset_index(drop=True)
 
     log_df = pd.DataFrame({

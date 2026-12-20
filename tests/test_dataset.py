@@ -24,3 +24,13 @@ def test_shares_in_range():
     assert ps["sz_ra_freq"].dropna().between(0, 1).all()
     # up to 0.6: old contracts exceed the 35% max (Kobe Bryant 2013-14: 52% of cap)
     assert ps["salary_pct_cap"].dropna().between(0, 0.6).all()
+
+
+def test_train_eligible_excludes_live_season():
+    """Only training seasons are trainable; live-season rows stay in the table for search."""
+    from src.config import LIVE_SEASON
+
+    ps = pd.read_parquet(PS, columns=["season", "train_eligible"])
+    assert ps.loc[ps["train_eligible"], "season"].max() <= 2025
+    assert not ps.loc[ps["season"] >= LIVE_SEASON, "train_eligible"].any()
+    assert (ps["season"] == LIVE_SEASON).any()
