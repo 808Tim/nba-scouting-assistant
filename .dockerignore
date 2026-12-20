@@ -1,0 +1,30 @@
+# secrets: never in an image
+.env
+.env.*
+!.env.example
+
+# local environments and caches
+venv/
+**/__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.git/
+.vscode/
+
+# not needed by the API or the trainer
+notebooks/
+reports/
+docs/
+team/
+tests/
+data/raw/
+web/
+
+# LLM cache and logs hold users' questions; only the model folders are copied (see Dockerfile)
+artifacts/nl_cache.sqlite
+artifacts/nl_logs/
+artifacts/*.tmp
+
+# deploy configs are not part of the image
+deploy/
