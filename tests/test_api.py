@@ -105,3 +105,44 @@ def test_search_returns_the_whole_season_for_the_players_table():
     assert r.status_code == 200
     assert r.json()["count"] > 50
     assert client.get("/search", params={"limit": 601}).status_code == 422
+
+
+@pytest.fixture
+def fake_db(tmp_path, monkeypatch, pid):
+    """A one-player predictions.sqlite with made-up numbers: the fast paths must serve exactly these."""
+    import json
+    import sqlite3
+
+    from src import pipeline
+    from src.api import store
+
+    path = tmp_path / "predictions.sqlite"
+    con = sqlite3.connect(path)
+    con.executescript(pipeline.SCHEMA)
+    other = int(data.player_seasons().query("season == @LIVE_SEASON and player_id != @pid").iloc[0]["player_id"])
+    hits = [{"player_id": other, "season": LIVE_SEASON, "sim": 0.97}]
+    drivers = [{"group": "Scoring", "value": 1.0, "phi": 0.5}]
+    con.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (pid, LIVE_SEASON, 3, "Test archetype", json.dumps({"all": hits, "cheaper": []}),
+                 4.25, 0.75, 0.2, 0.2 * data.cap_now(), 1_000_000.0, 7.5,
+                 json.dumps({"m2a": drivers, "m2b": drivers}), json.dumps(drivers), json.dumps({"m1": "v1"})))
+    con.executemany("INSERT INTO meta VALUES (?,?)", [("season", str(LIVE_SEASON)), ("built_at", "now"),
+                                                     ("players", "1"), ("model_versions", '{"m1": "v1"}')])
+    con.commit()
+    con.close()
+    monkeypatch.setattr(pipeline, "DB_PATH", path)
+    store._db.cache_clear()
+    yield store
+    store._db.cache_clear()
+
+
+def test_fast_paths_read_predictions_db(fake_db, pid):
+    assert client.get("/health").json()["predictions"]["players"] == 1
+    pot = client.get(f"/potential/{pid}").json()
+    assert pot["bpm_t2"] == 4.25 and pot["p_starter"] == 0.75 and pot["drivers"][0]["group"] == "Scoring"
+    sal = client.get(f"/salary/{pid}").json()
+    assert sal["share"] == 0.2 and sal["gap"] == 1_000_000.0 and sal["drivers"][0]["phi"] == 0.5
+    sim = client.get(f"/similar/{pid}", params={"k": 1}).json()
+    assert sim["archetype"]["archetype"] == "Test archetype" and sim["similar"][0]["sim"] == 0.97
+    found = [p for p in client.get("/search", params={"limit": 600}).json()["players"] if p["player_id"] == pid]
+    assert found and found[0]["vi"] == 7.5 and found[0]["archetype"] == "Test archetype"
