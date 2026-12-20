@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 
 from src.tools import p1_simulator
@@ -78,3 +79,39 @@ def test_calibration_factor_uses_only_cohorts_with_known_prior_outcomes(monkeypa
     assert list(factors) == [1, 2, 3, 4, 5]
     assert seen == [2015, 2014, 2013, 2012, 2011]
     assert all(cohort is None or cohort < 2016 for cohort in seen)
+
+
+def _analog_pool(years, picks=None):
+    picks = picks or [3] * len(years)
+    return pd.DataFrame({
+        "bref_id": [f"id-{year}-{i}" for i, year in enumerate(years)],
+        "draft_year": years,
+        "draft_pick": picks,
+        "draft_age": [19.5] * len(years),
+        "height_in": [78.0] * len(years),
+        "weight_lb": [210.0] * len(years),
+        "wingspan_in": [82.0] * len(years),
+        "position": ["G"] * len(years),
+    })
+
+
+def test_time_machine_analog_selection_excludes_cohorts_after_as_of_minus_five():
+    pool = _analog_pool([2009, 2010, 2011, 2012, 2013])
+
+    selected = p1_simulator._select_analogs(pool, 3, 19.5, {}, last_known_draft=2011)
+
+    assert set(selected["draft_year"]) == {2009, 2010, 2011}
+
+
+def test_profile_without_physical_fields_still_selects_analogs():
+    pool = _analog_pool([2010, 2011, 2012], picks=[2, 3, 4])
+
+    selected = p1_simulator._select_analogs(pool, 3, 19.5, {}, last_known_draft=2012)
+
+    assert len(selected) == 3
+    assert np.isfinite(selected["_distance"]).all()
+
+
+def test_non_played_season_stays_at_replacement_despite_shift():
+    assert p1_simulator._shift_played_bpm(-0.5, 100, 5.0) == p1_simulator.data.REPLACEMENT_BPM
+    assert p1_simulator._shift_played_bpm(-0.5, 300, 5.0) == 4.5
