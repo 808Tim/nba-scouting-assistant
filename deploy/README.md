@@ -46,7 +46,7 @@ render.com > New > **Web Service** > **Existing Image**:
 | Image URL | `ghcr.io/808tim/nba-scouting-api:latest` |
 | Instance type | **Free** |
 | Health check path (Advanced) | `/health` |
-| Environment | `GEMINI_API_KEY` (secret; without it `/ask` uses the offline parser and template answers), `LLM_PROVIDER` = `gemini`, `LLM_MODEL` = the chain from `.env.example`, `CORS_ORIGINS` = the Cloudflare Pages URL |
+| Environment | `GEMINI_API_KEY` (secret; without it `/ask` uses the offline parser and template answers), `LLM_PROVIDER` = `gemini`, `LLM_MODEL` = the chain from `.env.example`, `CORS_ORIGINS` = the site URL (step 3) |
 
 Render sets `$PORT` itself; the image listens on it. The API is then at `https://<service>.onrender.com`
 (`/docs`, `/health`).
@@ -56,18 +56,23 @@ A free service sleeps after 15 minutes without requests; the first request then 
 
 ## 3. Cloudflare Pages (first time)
 
-Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git > `nba-scouting-assistant`:
+Cloudflare dashboard > Compute > Workers & Pages > Create > **Pages** tab (or "Looking to deploy
+Pages? Get started") > Import an existing Git repository > `nba-scouting-assistant`.
+Pick Pages, not a Worker: the Worker flow serves the raw `web/` folder without building it.
 
 | Setting | Value |
 |---|---|
 | Production branch | `main` |
-| Root directory | `web` |
+| Framework preset | `None` |
 | Build command | `npm run build` |
 | Build output directory | `dist` |
+| Root directory (Advanced) | `web` |
 | Environment variables | `VITE_API_URL` = the Render URL (no trailing slash), `NODE_VERSION` = `24` |
 
+`VITE_API_URL` is read at build time: after changing it, retry the deployment.
 Client-side routes (`/players`, `/player/123`) work without extra config: with no `404.html`,
-Pages serves `index.html` for unknown paths. Then put the Pages URL into Render's `CORS_ORIGINS`.
+Pages serves `index.html` for unknown paths. Site: `https://<project>.pages.dev`; put it into
+Render's `CORS_ORIGINS`. Every push to `main` rebuilds the site.
 
 ## Local run with Docker (the methodology document's setup)
 
