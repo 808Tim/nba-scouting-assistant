@@ -36,3 +36,45 @@ def test_conformal_widening_factor_requires_enough_calibration_rows():
 
     with pytest.raises(ValueError, match="too few calibration rows"):
         p1_simulator.conformal_widening_factor([0.0], [2.0], [1.0], coverage=0.8)
+
+
+def test_simulate_applies_calibrated_widening_to_every_horizon(monkeypatch):
+    raw = {"years": [{"year": year, "bpm_p10": -1.0, "bpm_p50": 0.5, "bpm_p90": 2.0}
+                      for year in range(1, 6)]}
+    monkeypatch.setattr(p1_simulator, "_simulate_raw", lambda player_id=None, profile=None: raw.copy())
+    monkeypatch.setattr(p1_simulator, "calibrate_intervals", lambda as_of_year=None: {year: 1.5 for year in range(1, 6)})
+
+    result = p1_simulator.simulate(profile={"draft_pick": 12, "as_of_year": 2020})
+
+    assert len(result["years"]) == 5
+    for year in result["years"]:
+        assert year["bpm_p90"] - year["bpm_p10"] >= 3.0
+        assert year["bpm_p50"] == 0.5
+
+
+def test_calibration_factor_uses_only_cohorts_with_known_prior_outcomes(monkeypatch):
+    import numpy as np
+
+    rows = pd.DataFrame([
+        {"draft_year": cohort, "year": year, "p10": float(cohort),
+         "p90": float(cohort + 2), "actual": float(cohort + 1)}
+        for cohort in range(2011, 2018) for year in range(1, 6)
+    ])
+    seen = []
+
+    def capture(p10, p90, actual, coverage=0.80):
+        cohorts = np.asarray(p10, dtype=float)
+        seen.append(int(cohorts.max()) if len(cohorts) else None)
+        return 1.0
+
+    monkeypatch.setattr(p1_simulator, "_calibration_rows", lambda: rows)
+    monkeypatch.setattr(p1_simulator, "conformal_widening_factor", capture)
+    p1_simulator._cached_calibration_factors.cache_clear()
+    try:
+        factors = p1_simulator.calibrate_intervals(2016)
+    finally:
+        p1_simulator._cached_calibration_factors.cache_clear()
+
+    assert list(factors) == [1, 2, 3, 4, 5]
+    assert seen == [2015, 2014, 2013, 2012, 2011]
+    assert all(cohort is None or cohort < 2016 for cohort in seen)
