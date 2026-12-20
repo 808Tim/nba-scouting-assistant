@@ -31,6 +31,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from threadpoolctl import threadpool_limits
 
 from src import data
 from src import features as F
@@ -127,6 +128,7 @@ def _names(centroids: pd.DataFrame) -> list[str]:
 
 def fit_model(feats: pd.DataFrame, bref: pd.DataFrame) -> dict:
     """Fit both spaces and the clusters. Uses only the m2 train range of `feats` and B-Ref up to its end."""
+    feats = feats.sort_values(["season", "player_id"], ignore_index=True)  # KMeans starts depend on the row order
     m = masks(feats, "m2")
     train = feats[m["train"] & feats["train_eligible"]]
     val = feats[m["val"] & feats["train_eligible"]]
@@ -159,7 +161,7 @@ def _top(z: np.ndarray, k: int = N_NEIGHBOURS) -> np.ndarray:
     unit = z / np.linalg.norm(z, axis=1, keepdims=True)
     sim = unit @ unit.T
     np.fill_diagonal(sim, -np.inf)
-    return np.argsort(-sim, axis=1)[:, :k]
+    return np.argsort(-sim, axis=1, kind="stable")[:, :k]
 
 
 def neighbour_stability(feats: pd.DataFrame, z: np.ndarray, pos: pd.Series, seasons: list[int]) -> dict:
@@ -215,6 +217,7 @@ def base_features() -> pd.DataFrame:
     return F.make_features(data.player_seasons(), data.players(), with_archetype=False)
 
 
+@threadpool_limits.wrap(limits=1)  # sums over threads change the last digits with the number of cores
 def train() -> str:
     """Fit, save via registry, return the version."""
     feats = base_features()

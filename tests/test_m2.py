@@ -90,6 +90,7 @@ def test_saved_model_a(rows):
     got = m2.scores(va, saved["model"].predict(va[saved["features"] + ["season"]]))
     assert got["mae"] == pytest.approx(metrics["mae"])
     assert all(got["mae"] < metrics["validation"][b]["mae"] for b in ("Same BPM", "Age curve"))
+    assert saved["name"] == "RandomForest" and metrics["selection_rule"] == m2.RULE_A
 
 
 def test_saved_model_b(rows):
@@ -150,15 +151,31 @@ def test_save_compares_only_on_the_same_rows(rows, tmp_path, monkeypatch):
     assert registry.latest_version(m2.NAME_A) == v4
 
 
-def test_m2b_selection_rule(rows, monkeypatch):
-    """The forest wins if it is within noise of the best and stable; otherwise the best PR-AUC wins."""
-    from src.tools import explain
-    table = {"LightGBM": {"pr_auc": 0.77}, "RandomForest": {"pr_auc": 0.76}, "LogisticRegression": {"pr_auc": 0.75}}
-    tuned = {n: {"params": {}} for n in table}
-    for stable, low, want in [(True, -0.01, "RandomForest"), (True, 0.01, "LightGBM"), (False, -0.01, "LightGBM")]:
-        tops = [["a"], ["a"]] if stable else [["a"], ["b"]]
-        monkeypatch.setattr(explain, "seed_top_groups", lambda *_: tops)
-        assert m2.choose_m2b(table, {n: {"low": low} for n in tuned}, tuned, *rows) == want
+def test_m2a_is_always_the_forest(tmp_path, monkeypatch):
+    """Even a forest that loses the comparison is served; the metrics of the other models are saved next to it."""
+    monkeypatch.setattr(registry, "ARTIFACTS", tmp_path)
+    params = {"Ridge": {"alpha": 1000.0}, "DecisionTree": {"max_depth": 4},
+              "RandomForest": {"n_estimators": 2, "max_depth": 1}, "LightGBM": {"n_estimators": 30, "learning_rate": 0.1},
+              "Comparables": {"k": 15}}
+    monkeypatch.setattr(m2, "tune", lambda *_: {n: {"params": p, "cv_mae": 0.0} for n, p in params.items()})
+    m2.train_m2a()
+    metrics = registry.metrics(m2.NAME_A)
+    assert metrics["lowest_mae"] != "RandomForest"
+    assert registry.load(m2.NAME_A)["name"] == metrics["model"] == "RandomForest"
+    assert set(metrics["validation"]) == {*params, "Same BPM", "Age curve"}
+
+
+def test_m2b_is_always_the_forest(tmp_path, monkeypatch):
+    """Even a forest that loses the comparison is served; the metrics of the other models are saved next to it."""
+    monkeypatch.setattr(registry, "ARTIFACTS", tmp_path)
+    params = {"LogisticRegression": {"alpha": 300.0}, "RandomForest": {"n_estimators": 2, "max_depth": 1},
+              "LightGBM": {"n_estimators": 30, "learning_rate": 0.1}}
+    monkeypatch.setattr(m2, "tune", lambda *_: {n: {"params": p, "cv_pr_auc": 0.0} for n, p in params.items()})
+    m2.train_m2b()
+    metrics = registry.metrics(m2.NAME_B)
+    assert metrics["highest_pr_auc"] != "RandomForest"
+    assert registry.load(m2.NAME_B)["name"] == metrics["model"] == "RandomForest"
+    assert set(metrics["validation"]) == {*params, "Minutes", "Majority class"}
 
 
 def test_live_scaling():
