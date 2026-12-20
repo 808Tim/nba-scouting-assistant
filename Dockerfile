@@ -1,12 +1,12 @@
 # NBA Scouting Assistant: API and offline trainer (T7.4). One image, two targets.
 #
 #   base     used by docker-compose.yml: `trainer` and `api` share ./artifacts as a volume
-#   release  the deployed image (Hugging Face Space, see deploy/): models + predictions.sqlite baked in
+#   release  the deployed image (Render, see deploy/README.md): models + predictions.sqlite baked in
 #
 # Release build (after `python -m src.pipeline` has filled artifacts/ locally):
 #   docker build --target release -t ghcr.io/<github-user>/nba-scouting-api:latest .
 #   docker push ghcr.io/<github-user>/nba-scouting-api:latest
-# Secrets (GEMINI_API_KEY) are never baked in: compose reads them from .env, the Space from its secrets.
+# Secrets (GEMINI_API_KEY) are never baked in: compose reads them from .env, Render from its environment settings.
 
 FROM python:3.14-slim AS base
 
@@ -34,7 +34,7 @@ RUN mkdir -p artifacts && useradd --create-home --uid 1000 app && chown -R app /
 USER app
 
 EXPOSE 8000
-# a host may pass the port in $PORT; the Space and the local run use 8000
+# Render passes the port in $PORT; the local run uses 8000
 CMD ["sh", "-c", "uvicorn src.api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
 
 

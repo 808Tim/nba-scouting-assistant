@@ -13,7 +13,7 @@ import type {
   SimulateResult,
 } from './types'
 
-// Dev: '/api' is proxied to uvicorn by vite.config.ts. Production: set VITE_API_URL to the API URL (the Hugging Face Space).
+// Dev: '/api' is proxied to uvicorn by vite.config.ts. Production: set VITE_API_URL to the API URL (the Render service).
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
 export class ApiError extends Error {
