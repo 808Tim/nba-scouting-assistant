@@ -13,7 +13,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
 
 from src import data
-from src.config import SEASONS
+from src.config import PROCESSED, SEASONS
 from src.models import registry
 from src.splits import expanding_cv
 
@@ -28,14 +28,28 @@ BASE_FEATURES = [
     "br_bpm", "br_obpm", "br_dbpm", "br_ws_48", "br_vorp", "br_all_star",
     "br_team_all_nba", "br_team_all_defense", "br_share_nba_mvp", "br_share_nba_roy",
 ]
+ARCHETYPE_IDS = tuple(range(9))
+ARCHETYPE_FEATURES = [f"archetype_{i}" for i in ARCHETYPE_IDS]
 FEATURES = [f"t1_{c}" for c in BASE_FEATURES] + [f"t2_{c}" for c in BASE_FEATURES] + [
     f"delta_{c}" for c in ("age_feb1", "years_in_league", "gp", "games_missed", "mpg", "min_pct",
                             "ppg", "p100_pts", "adv_ts_pct", "adv_usg_pct", "br_bpm", "br_ws_48")
-]
+] + ARCHETYPE_FEATURES
+
+
+@lru_cache(maxsize=1)
+def _archetype_table() -> pd.DataFrame:
+    """M1 assignments from A's feature table, keyed by player-season."""
+    path = PROCESSED / "features.parquet"
+    if not path.exists():
+        return pd.DataFrame(columns=["player_id", "season", "archetype"])
+    return pd.read_parquet(path, columns=["player_id", "season", "archetype"])[
+        ["player_id", "season", "archetype"]].drop_duplicates(["player_id", "season"])
 
 
 def _season_features(ps: pd.DataFrame) -> pd.DataFrame:
     d = ps.copy()
+    if "archetype" not in d:
+        d = d.merge(_archetype_table(), on=["player_id", "season"], how="left")
     gp = d["gp"].astype(float).replace(0, np.nan)
     d["ppg"] = d["pts"].astype(float) / gp
     # B-Ref stores All-NBA/All-Defense team placement as ordinal strings.
@@ -46,7 +60,9 @@ def _season_features(ps: pd.DataFrame) -> pd.DataFrame:
     for col in BASE_FEATURES:
         if col not in d:
             d[col] = np.nan
-    return d[["player_id", "season"] + BASE_FEATURES]
+    if "archetype" not in d:
+        d["archetype"] = np.nan
+    return d[["player_id", "season"] + BASE_FEATURES + ["archetype"]]
 
 
 def _contract_frame(include_flagged: bool = True) -> pd.DataFrame:
@@ -62,10 +78,13 @@ def _contract_frame(include_flagged: bool = True) -> pd.DataFrame:
     sf = _season_features(data.player_seasons())
     t1 = sf.rename(columns={"season": "sign_season"} | {c: f"t1_{c}" for c in BASE_FEATURES})
     t1["sign_season"] += 1
-    t2 = sf.rename(columns={"season": "sign_season"} | {c: f"t2_{c}" for c in BASE_FEATURES})
+    t2 = sf[["player_id", "season"] + BASE_FEATURES].rename(
+        columns={"season": "sign_season"} | {c: f"t2_{c}" for c in BASE_FEATURES})
     t2["sign_season"] += 2
     out = contracts.merge(t1, on=["player_id", "sign_season"], how="left")
     out = out.merge(t2, on=["player_id", "sign_season"], how="left")
+    for archetype_id in ARCHETYPE_IDS:
+        out[f"archetype_{archetype_id}"] = (out["archetype"] == archetype_id).astype(float)
     for c in ("age_feb1", "years_in_league", "gp", "games_missed", "mpg", "min_pct",
               "ppg", "p100_pts", "adv_ts_pct", "adv_usg_pct", "br_bpm", "br_ws_48"):
         out[f"delta_{c}"] = out[f"t1_{c}"] - out[f"t2_{c}"]
@@ -77,7 +96,7 @@ def _model_frame(df: pd.DataFrame) -> pd.DataFrame:
     """Build the exact named model matrix from a player's latest and prior seasons."""
     d = _season_features(df)
     ps = _season_features(data.player_seasons())
-    prior = ps.rename(columns={"season": "_prior_season"})
+    prior = ps[["player_id", "season"] + BASE_FEATURES].rename(columns={"season": "_prior_season"})
     prior["season"] = prior["_prior_season"] + 1
     prior = prior.drop(columns="_prior_season")
     prior = prior.rename(columns={c: f"prior_{c}" for c in BASE_FEATURES})
@@ -91,6 +110,8 @@ def _model_frame(df: pd.DataFrame) -> pd.DataFrame:
     for c in ("age_feb1", "years_in_league", "gp", "games_missed", "mpg", "min_pct",
               "ppg", "p100_pts", "adv_ts_pct", "adv_usg_pct", "br_bpm", "br_ws_48"):
         x[f"delta_{c}"] = d[c] - d[f"prior_{c}"]
+    for archetype_id in ARCHETYPE_IDS:
+        x[f"archetype_{archetype_id}"] = (d["archetype"] == archetype_id).astype(float)
     return x[FEATURES]
 
 

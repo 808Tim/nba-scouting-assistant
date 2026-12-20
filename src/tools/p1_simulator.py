@@ -29,6 +29,31 @@ def _pool() -> pd.DataFrame:
 
 
 @lru_cache(maxsize=1)
+def _slot_history() -> pd.DataFrame:
+    """Year-three BPM outcomes for historical draft slots, with low-minute seasons replaced."""
+    players = data.bref_players().dropna(subset=["draft_year", "draft_pick"])
+    history = players[["bref_id", "draft_year", "draft_pick"]].merge(
+        data.bref_season()[["bref_id", "season", "bpm", "mp"]], on="bref_id", how="inner")
+    history = history[history["season"] == history["draft_year"] + 2].copy()
+    usable = history["mp"].fillna(0).ge(250) & history["bpm"].notna()
+    history["year3_bpm"] = np.where(usable, history["bpm"], data.REPLACEMENT_BPM)
+    return history[["draft_year", "draft_pick", "year3_bpm"]]
+
+
+def _slot_interval(pick: int, as_of: int, history: pd.DataFrame) -> tuple[float, float] | None:
+    """Historical draft-slot interval using only cohorts with five completed seasons by `as_of`."""
+    last_known_draft = min(LIVE_SEASON - YEARS, as_of - YEARS)
+    peers = history[
+        history["draft_year"].le(last_known_draft)
+        & (history["draft_pick"] - pick).abs().le(PICK_TOL)
+    ]
+    if peers.empty:
+        return None
+    low, high = np.percentile(peers["year3_bpm"].to_numpy(float), [10, 90])
+    return float(low), float(high)
+
+
+@lru_cache(maxsize=1)
 def _salary_share() -> dict[tuple[str, int], float]:
     mapping = data.bref_to_player_id()[["bref_id", "player_id"]]
     ps = data.player_seasons()[["player_id", "season", "salary_pct_cap"]].dropna(subset=["salary_pct_cap"])
@@ -186,6 +211,10 @@ def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
     # use the same production/share formula, normalized to the league's historical median.
     for k in range(YEARS):
         p10, p50, p90 = np.percentile(shifted_bpm[:, k], [10, 50, 90])
+        if k == 2:
+            slot_interval = _slot_interval(pick, as_of, _slot_history())
+            if slot_interval is not None:
+                p10, p90 = min(p10, slot_interval[0]), max(p90, slot_interval[1])
         market_share = actual_share[:, k]
         fair_share_k = fair_shares[:, k]
         if not np.isfinite(fair_share_k).any():
