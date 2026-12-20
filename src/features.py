@@ -40,7 +40,8 @@ Missing values
 - Undrafted: draft_pick = 61 (after the last pick) and undrafted = 1.
 - Archetype: cluster id from M1 (names: m1_similarity.archetype_names()). It is a label, not a quantity: treat it
   as categorical. M1 is fitted on 2013-14 .. 2018-19 without any target, so ids of rows before 2018-19 come from
-  clusters that also saw later train seasons (documented exception to the rule above, PLAN 0.3).
+  clusters that also saw later train seasons (a deliberate exception to the rule above: one fixed
+  set of archetypes serves all seasons, and no target information is used).
 - Everything else stays NaN (wingspan without a combine measurement, accuracy with zero attempts, deltas):
   impute inside the model pipeline where the model needs it.
 """

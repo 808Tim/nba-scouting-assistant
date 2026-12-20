@@ -30,7 +30,7 @@ from src.config import INTERIM, LIVE_SEASON, MIN_MINUTES_TRAIN, PROCESSED, RAW, 
 log = logging.getLogger(__name__)
 
 NBA = RAW / "nba_api"
-# training seasons (PLAN D3): first collected season .. the season before the live one (inference only)
+# training seasons: first collected season .. the season before the live one (inference only)
 TRAIN_FROM: int = int(SEASONS["collect"]["nba_api_from"])
 TRAIN_TO: int = int(LIVE_SEASON) - 1
 

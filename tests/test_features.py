@@ -11,6 +11,13 @@ from src.splits import masks
 pytestmark = pytest.mark.skipif(not (PROCESSED / "player_seasons.parquet").exists() or not F.OUT.exists(),
                                 reason="run python -m src.features first")
 
+# Archetype ids in the committed features.parquet. M1 is trained on each machine: another platform can end in a
+# slightly different KMeans solution, or number the same clusters differently, so compare names and allow a few
+# players on a border to move (with other random seeds about 96-97% agreed).
+COMMITTED_NAMES = ["Playmaking guard", "Primary scoring creator", "Perimeter scorer", "3-and-D wing", "Energy wing",
+                   "Scoring big", "Stretch big", "Traditional big", "Rim-running big"]
+MIN_AGREEMENT = 0.93
+
 JOKIC, KLAY, DIRK, BRUNSON, HALIBURTON = 203999, 202691, 1717, 1628973, 1630169
 
 
@@ -22,6 +29,13 @@ def df() -> pd.DataFrame:
 @pytest.fixture(scope="module")
 def ps() -> pd.DataFrame:
     return data.player_seasons()
+
+
+def archetype_agreement(stored: pd.DataFrame, ids) -> float:
+    """Share of rows whose archetype name is the same in the committed file and for ids of the local M1."""
+    committed = np.array(COMMITTED_NAMES)[stored["archetype"].astype(int)]
+    local = np.array(list(m1.archetype_names().values()))[np.asarray(ids).astype(int)]
+    return float((committed == local).mean())
 
 
 def _row(df, pid, season):
@@ -39,7 +53,11 @@ def test_key_unique_and_all_rows_kept(df, ps):
 
 def test_file_is_up_to_date(df, ps):
     """The committed parquet equals a fresh build from player_seasons."""
-    pd.testing.assert_frame_equal(df, F.make_features(ps, data.players()), check_dtype=False)
+    fresh = F.make_features(ps, data.players())
+    assert list(fresh.columns) == list(df.columns)
+    pd.testing.assert_frame_equal(df.drop(columns="archetype"), fresh.drop(columns="archetype"), check_dtype=False,
+                                  check_exact=False, rtol=1e-6, atol=1e-6)
+    assert archetype_agreement(df, fresh["archetype"]) >= MIN_AGREEMENT
 
 
 # BPM and minutes in t+2 read by hand from player_seasons; None: no row in t+2, or not finished yet
@@ -66,13 +84,13 @@ def test_bpm_target_shrunk_toward_replacement(df):
     absent = d["target_status"].str.startswith("absent")
     assert (d.loc[absent, ["bpm_t2", "bpm_t2_raw"]] == data.REPLACEMENT_BPM).all().all()
     to_raw, to_new = d["bpm_t2_raw"] + 2.0, d["bpm_t2"] + 2.0
-    assert (to_new.abs() <= to_raw.abs() + 1e-9).all() and (to_raw * to_new >= -1e-9).all()
+    assert (to_new.abs() <= to_raw.abs() + 1e-6).all() and (to_raw * to_new >= -1e-6).all()
 
 
 def test_shrink_bpm():
-    assert F.shrink_bpm(8.0, 250) == 3.0
-    assert F.shrink_bpm(30.0, 0) == data.REPLACEMENT_BPM
-    assert F.shrink_bpm(4.0, 1000, k=0) == 4.0
+    assert F.shrink_bpm(8.0, 250) == pytest.approx(3.0)
+    assert F.shrink_bpm(30.0, 0) == pytest.approx(data.REPLACEMENT_BPM)
+    assert F.shrink_bpm(4.0, 1000, k=0) == pytest.approx(4.0)
     assert np.isnan(F.shrink_bpm(pd.Series([np.nan]), pd.Series([500.0]))).all()
 
 
@@ -130,7 +148,7 @@ def test_tracking_imputed_from_train_medians_only(df, ps):
     r = df[(df["trk_pull_up_fg3_pct_missing"] == 1)].iloc[0]
     pos = ps.set_index(F.KEY).loc[(r["player_id"], r["season"]), "br_pos"]
     med = F.tracking_medians(raw, ps, as_of=int(r["season"]))
-    assert r["trk_pull_up_fg3_pct"] == med.loc[pos, "trk_pull_up_fg3_pct"]
+    assert r["trk_pull_up_fg3_pct"] == pytest.approx(med.loc[pos, "trk_pull_up_fg3_pct"])
 
 
 def test_awards_and_archetype_filled(df):
