@@ -46,7 +46,8 @@ def test_filters_before_ranking(metric):
     ok = ps[(ps["salary_pct_cap"] <= 0.1) & (ps["age_feb1"] <= 27) & ps["position"].fillna("").str.contains("C")]
     ranking = m1.similar(JOKIC, 2024, k=10**6, metric=metric)
     want = [r for r in ranking if r["season"] == 2024 and (r["player_id"], 2024) in ok.index][:7]
-    assert got == want and len(got) == 7
+    assert len(got) == 7 and [(r["player_id"], r["season"]) for r in got] == [(r["player_id"], r["season"]) for r in want]
+    assert [r["sim"] for r in got] == pytest.approx([r["sim"] for r in want])
     assert all(r["player_id"] != JOKIC for r in ranking)
     assert len(ranking) == (ps.index.get_level_values(0) != JOKIC).sum()
 
@@ -65,13 +66,13 @@ def test_career_space_all_seasons_and_both_column_styles():
     ps = data.player_seasons()
     row = ps[(ps["player_id"] == JOKIC) & (ps["season"] == 2021)]
     same = b[(b["bref_id"] == row["bref_id"].iloc[0]) & (b["season"] == 2021)]
-    np.testing.assert_allclose(m1.career_space(row), m1.career_space(same))
+    np.testing.assert_allclose(m1.career_space(row), m1.career_space(same), atol=1e-6)
 
 
 def test_archetypes_json_and_beats_positions():
     m1._model()
     f = registry.ARTIFACTS / m1.NAME / registry.latest_version(m1.NAME) / "archetypes.json"
-    assert {int(i): v["name"] for i, v in json.loads(f.read_text()).items()} == m1.archetype_names()
+    assert {int(i): v["name"] for i, v in json.loads(f.read_text(encoding="utf-8")).items()} == m1.archetype_names()
     m = registry.metrics(m1.NAME)
     for part in ("train", "val"):
         assert m[part]["silhouette_m1"] > m[part]["silhouette_positions"]

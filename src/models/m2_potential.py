@@ -263,7 +263,8 @@ def _cv(name: str, params: dict, folds: list, task: str) -> dict:
 def tune(train_rows: pd.DataFrame, task: str = NAME_A) -> dict[str, dict]:
     """Best candidate per model: {name: {"params", "cv_mae" or "cv_pr_auc", "candidates"}}."""
     folds, space = cv_folds(train_rows), search_space(task)
-    res = Parallel(n_jobs=N_JOBS)(delayed(_cv)(n, p, folds, task) for n, ps in space.items() for p in ps)
+    # max_nbytes=None: no memory-mapped temp files, which Windows cannot delete while a worker has them open
+    res = Parallel(n_jobs=N_JOBS, max_nbytes=None)(delayed(_cv)(n, p, folds, task) for n, ps in space.items() for p in ps)
     key, pick = ("cv_mae", min) if task == NAME_A else ("cv_pr_auc", max)
     out = {}
     for name in space:
