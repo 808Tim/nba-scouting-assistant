@@ -101,7 +101,7 @@ In validation, 36.2% of the young players are starters two seasons later. Among 
 
 *\* The threshold for each validation season was chosen on the other one, which is more honest than choosing it on the same rows.*
 
-**Model choice rule.** We take the best PR-AUC. If the difference is within the 95% interval, we prefer the model with stable SHAP explanations in probability points. LightGBM leads by only 0.007 (interval -0.013 to 0.028), so we chose the Random Forest.
+**Model choice.** We chose the Random Forest once, on validation, and then fixed it. LightGBM leads by only 0.007 in PR-AUC (interval -0.013 to 0.028), which is within noise, while the forest has more stable SHAP explanations, and they are in probability points.
 
 **Result.** The gain over the minutes baseline is 0.057, with an interval from -0.000 to 0.110. It is likely but **borderline**. Isotonic calibration, fitted only on training seasons, turns the scores into probabilities and lowers the Brier score from 0.160 to 0.155.
 
@@ -169,6 +169,6 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 
 **6. SHAP: every forecast comes with reasons**
 - BPM forecast: current impact; starter forecast: playing time
-- Same top-5 groups for three random seeds
+- Same top-5 groups for three random seeds (near ties may swap)
 - Example: Flagg, Wembanyama, Henderson
 - *Figure: `shap_04_examples.png`*

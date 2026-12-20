@@ -10,8 +10,10 @@ Rows of both: train_eligible, known target, at most 25 completed years on 1 Febr
 Sample weights = minutes in season t (M2b: times balanced class weights). Models are tuned with
 expanding-window CV inside the train seasons (2013-2018) and compared on validation (2019-2020).
 `load_rows` drops the test seasons (2021-2023) before anything is computed: they are for T8.1 only.
-Saved as artifacts "m2a" (chosen by MAE) and "m2b" (chosen by PR-AUC of the model score, see RULE_B: among models
-within noise of the best one, the one with stable explanations in probability points).
+Saved as artifacts "m2a" and "m2b". Both are always random forests: the choice was made once on validation, see RULE_A
+and RULE_B. The other models are still trained for the comparison tables.
+Training uses fixed seeds, fixed row order and one thread per fit. Other platforms can still differ slightly, because
+NumPy, scikit-learn and LightGBM do not promise identical results across operating systems.
 
 M2b probabilities are calibrated. Who sees what:
 - train rows: the model; its out-of-fold CV scores on 2017-2018 fit the isotonic calibrator;
@@ -34,7 +36,7 @@ LightGBM needs the OpenMP runtime on macOS: `brew install libomp`.
 from __future__ import annotations
 
 import logging
-from functools import lru_cache
+from functools import lru_cache, partial
 
 import numpy as np
 import pandas as pd
@@ -49,6 +51,7 @@ from sklearn.metrics import average_precision_score, brier_score_loss, f1_score,
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeRegressor
+from threadpoolctl import threadpool_limits
 
 from src import data
 from src import features as F
@@ -69,9 +72,11 @@ FULL_SEASON_GAMES = 82
 # player; awards are decided after the season and stay 0 in the live season.
 SEASON_TOTALS = {"nba": ["gp", "games_missed"], "bref": ["gs", "vorp"]}
 AGE_RULE = f"floor(age) <= {MAX_AGE}"
-RULE_B = ("best validation PR-AUC; but among the models whose difference to the best is within the 95% interval, the one "
-          "that passes the SHAP stability criterion (same top-5 feature groups for 3 random seeds) and gives "
-          "explanations in probability points is preferred")
+MODEL_A = MODEL_B = "RandomForest"
+RULE_A = (f"fixed to {MODEL_A}; chosen once on validation and not selected again at training: it had the lowest MAE with a "
+          "small, borderline lead over LightGBM, its SHAP groups are stable over seeds and M2b uses the same model type")
+RULE_B = (f"fixed to {MODEL_B}; chosen once on validation and not selected again at training: its PR-AUC is within noise of "
+          "LightGBM, its SHAP groups are more stable over seeds and its explanations are in probability points")
 LIVE_NOTE = """- Live season: gp, games_missed, gs and vorp are scaled to an 82-game pace before prediction
   (`live_totals_to_full_season`). This CANNOT BE VALIDATED: there are no mid-season snapshots of past seasons.
 """
@@ -91,7 +96,7 @@ def is_young(df: pd.DataFrame) -> pd.Series:
 
 def load_rows() -> pd.DataFrame:
     """Train and validation rows of M2 (the test seasons are dropped here)."""
-    df = pd.read_parquet(F.OUT)
+    df = pd.read_parquet(F.OUT).sort_values(["season", "player_id"], ignore_index=True)  # bootstraps depend on the order
     m = masks(df, "m2")
     ok = df["train_eligible"] & df[TARGET].notna() & is_young(df)
     return df[ok & (m["train"] | m["val"])].reset_index(drop=True)
@@ -171,11 +176,11 @@ def make_model(name: str, params: dict, task: str = NAME_A):
     reg = task == NAME_A
     seed = {} if "random_state" in params else {"random_state": SEED}
     if name in ("Ridge", "LogisticRegression"):
-        linear = Ridge(**params) if reg else LogisticRegression(max_iter=10_000, **params)
+        linear = (Ridge if reg else partial(LogisticRegression, max_iter=10_000))(**seed, **params)
         return Pipeline([("inputs", scaled_inputs()), ("model", linear)])
     if name == "Minutes":  # M2b baseline
         return Pipeline([("inputs", ColumnTransformer([("num", StandardScaler(), ["min"])])),
-                         ("model", LogisticRegression())])
+                         ("model", LogisticRegression(**seed))])
     if name == "DecisionTree":
         return Pipeline([("inputs", tree_inputs()), ("model", DecisionTreeRegressor(**seed, **params))])
     if name == "RandomForest":
@@ -186,7 +191,7 @@ def make_model(name: str, params: dict, task: str = NAME_A):
 
         boosting = lgb.LGBMRegressor if reg else lgb.LGBMClassifier
         model = boosting(objective="l2" if reg else "binary", subsample_freq=1, n_jobs=1, deterministic=True,
-                         force_row_wise=True, verbose=-1, **seed, **params)
+                         force_col_wise=True, verbose=-1, **seed, **params)
         return Pipeline([("inputs", FunctionTransformer(lgbm_inputs)), ("model", model)])
     if name == "Comparables":
         return Comparables(**params)
@@ -368,27 +373,36 @@ def _save(name: str, served: dict, metrics: dict, card: str, va: pd.DataFrame, k
     return version
 
 
+@threadpool_limits.wrap(limits=1)  # sums over threads change the last digits with the number of cores
 def train_m2a() -> str:
-    """Tune, compare on validation, save the best model via registry; return the version."""
+    """Tune all candidates, compare them on validation, save MODEL_A via registry; return the version."""
+    from src.tools import explain  # explain imports this module
+
     tr, va = _split_rows()
     tuned = tune(tr)
     models = {n: fit(n, t["params"], tr) for n, t in tuned.items()}
     pred = {n: model.predict(va) for n, model in models.items()}
     base = baselines(tr, va)
     table = {n: scores(va, p) for n, p in (pred | base).items()}
-    best = min(models, key=lambda n: table[n]["mae"])
+    best, top = MODEL_A, min(models, key=lambda n: table[n]["mae"])
     beats = all(table[best]["mae"] < table[b]["mae"] for b in base)
     if not beats:
         log.warning("M2a does NOT beat both baselines on validation MAE")
+    gain = {n: mae_gain(va, pred[best], p) for n, p in (pred | base).items() if n != best}
 
     metrics = {**table[best], "model": best, "params": tuned[best]["params"], "beats_baselines": beats,
+               "selection_rule": RULE_A, "lowest_mae": top,
                "n_train": len(tr), "n_val": len(va), "shrink_minutes": F.SHRINK_MINUTES, "age_rule": AGE_RULE,
-               "gain_over": {n: mae_gain(va, pred[best], p) for n, p in (pred | base).items() if n != best},
-               "validation": table, "tuning": tuned}
+               "gain_over": gain, "validation": table, "tuning": tuned}
+    rival = min((n for n in models if n != best), key=lambda n: table[n]["mae"])
+    g = gain[rival]
     card = f"""# M2a: BPM in season t+2 for young players
 
-- Model: {best}, {tuned[best]["params"]}; chosen by validation MAE among {", ".join(models)}.
-- Target: `bpm_t2`, BPM in t+2 shrunk toward replacement level by minutes in t+2:
+- Model: {best}, {tuned[best]["params"]}; compared with {", ".join(n for n in models if n != best)}.
+- Choice: {RULE_A}.
+  In this training run the best other model is {rival}, MAE {table[rival]["mae"]:.3f} against {table[best]["mae"]:.3f} for {best}; lead of
+  {best} {g["gain"]:.3f}, 95% interval {g["low"]:.4f} to {g["high"]:.4f}{"" if g["high"] >= 0 else ": significantly worse, review the choice"}.
+{explain.STABILITY_NOTE}- Target: `bpm_t2`, BPM in t+2 shrunk toward replacement level by minutes in t+2:
   (BPM * min + ({data.REPLACEMENT_BPM}) * K) / (min + K), K = {F.SHRINK_MINUTES}. Absent in t+2 = {data.REPLACEMENT_BPM}.
   Predictions are on this shrunk scale: apply `features.shrink_bpm` to a current BPM before comparing.
 - Valid for players with {AGE_RULE} (completed years on 1 February) and at least 250 minutes in season t.
@@ -406,22 +420,11 @@ def train_m2a() -> str:
     return _save(NAME_A, served, metrics, card, va, "mae")
 
 
-def choose_m2b(table: dict, gain: dict, tuned: dict, tr: pd.DataFrame, va: pd.DataFrame) -> str:
-    """RULE_B. gain: {model: PR-AUC advantage of the best model over it, with interval}."""
+@threadpool_limits.wrap(limits=1)
+def train_m2b() -> str:
+    """Tune and calibrate all candidates, compare them on validation, save MODEL_B via registry; return the version."""
     from src.tools import explain  # explain imports this module
 
-    ranked = sorted(tuned, key=lambda n: -table[n]["pr_auc"])
-    for name in ranked:
-        within_noise = name == ranked[0] or gain[name]["low"] <= 0
-        # of the three models only the forest has additive TreeSHAP values on the probability scale
-        if within_noise and name == "RandomForest" and \
-                explain.is_stable(explain.seed_top_groups(name, tuned[name]["params"], tr, va, NAME_B)):
-            return name
-    return ranked[0]
-
-
-def train_m2b() -> str:
-    """Tune, calibrate, compare on validation, save the best classifier via registry; return the version."""
     tr, va = _split_rows()
     y = TARGETS[NAME_B]
     tuned = tune(tr, NAME_B)
@@ -435,7 +438,7 @@ def train_m2b() -> str:
     table["Majority class"] = {"roc_auc": 0.5, "pr_auc": float(va[y].mean()), "f1": 0.0, "f1_other_season": 0.0,
                                "brier": brier_score_loss(va[y], flat), "pr_auc_calibrated": float(va[y].mean())}
     top = max(tuned, key=lambda n: table[n]["pr_auc"])
-    best = choose_m2b(table, {n: pr_gain(va, raw[top], raw[n]) for n in tuned if n != top}, tuned, tr, va)
+    best = MODEL_B
     gain = {n: pr_gain(va, raw[best], raw[n]) for n in models if n != best}
     beats = gain["Minutes"]["low"] > 0
     if not beats:
@@ -450,16 +453,16 @@ def train_m2b() -> str:
     metrics["older_players_val"] = {"n": len(old), "mean_p": float(p_old.mean()), "starter_share": float(old[y].mean()),
                                     "pr_auc": average_precision_score(old[y], p_old)}
     b, base = table[best], table["Minutes"]
-    scale = "probability points" if best == "RandomForest" else "log-odds"
     diff = "" if best == top else (
-        f"\n  Highest PR-AUC: {top} {table[top]['pr_auc']:.3f} against {b['pr_auc']:.3f} for {best}; difference "
-        f"{-gain[top]['gain']:.3f}, 95% interval {-gain[top]['high']:.3f} to {-gain[top]['low']:.3f}: within noise.")
+        f"\n  In this training run the highest PR-AUC is {top} {table[top]['pr_auc']:.3f} against {b['pr_auc']:.3f} for "
+        f"{best}; difference {-gain[top]['gain']:.3f}, 95% interval {-gain[top]['high']:.3f} to {-gain[top]['low']:.3f}: "
+        f"{'within noise' if gain[top]['high'] >= 0 else 'NOT within noise, review the choice'}.")
     card = f"""# M2b: probability of being a starter in season t+2
 
-- Model: {best}, {params[best]}; candidates {", ".join(tuned)}.
-- Selection rule: {RULE_B}.{diff}
-- Explanations (`src/tools/explain.py`): SHAP of the model score before calibration, in {scale}.
-- Target: `starter_t2` = at least half of his games started and at least half of the season's games played in t+2;
+- Model: {best}, {params[best]}; compared with {", ".join(n for n in tuned if n != best)}.
+- Choice: {RULE_B}.{diff}
+- Explanations (`src/tools/explain.py`): SHAP of the model score before calibration, in probability points.
+{explain.STABILITY_NOTE}- Target: `starter_t2` = at least half of his games started and at least half of the season's games played in t+2;
   0 if he is out of the league. Share of starters: train {share:.1%}, validation {va[y].mean():.1%}. It includes
   players who already start in season t.
 - Valid for players with {AGE_RULE} (completed years on 1 February) and at least 250 minutes in season t. For

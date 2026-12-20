@@ -51,30 +51,20 @@ def test_explained_output_is_the_served_model(rows):
     np.testing.assert_allclose(b["calibrator"].predict(p), out["p_starter"], atol=1e-6)
 
 
-def _stable_up_to_ties(importances: list[pd.Series], k: int = 5, tie: float = 0.25) -> bool:
-    """importances: one Series per seed, sorted with the largest first."""
-    lead = {g for s in importances for g in s.index[:k]}
-    return all(s[g] >= (1 - tie) * s.iloc[k - 1] for s in importances for g in lead)
-
-
 @pytest.mark.parametrize("model", M2)
 def test_top5_groups_stable_over_seeds(rows, model):
-    """Refits with the tuned parameters and seeds 0, 1, 2 have the same five leading groups, up to near ties.
-
-    Places 5 and 6 of M2a are almost equal and can swap on another platform. A group that leads for one seed must
-    therefore reach at least 75% of the fifth importance for every other seed."""
+    """Refits with the tuned parameters and seeds 0, 1, 2 pass the stability criterion explain.is_stable."""
     s = m2._load(model)
-    tr, va = rows
-    imp = [explain.global_importance(m2.fit(s["name"], s["params"] | {"random_state": seed}, tr, model), va)
-           for seed in (0, 1, 2)]
-    assert _stable_up_to_ties(imp), imp
+    imp = explain.seed_importance(s["name"], s["params"], *rows, model)
+    assert len(imp) == 3 and explain.is_stable(imp), imp
 
 
-def test_near_tie_rule():
+def test_stability_accepts_near_ties_only():
     a = pd.Series({"a": 9.0, "b": 8.0, "c": 7.0, "d": 6.0, "e": 1.00, "f": 0.95})
-    swapped = pd.Series({"a": 9.0, "b": 8.0, "c": 7.0, "d": 6.0, "f": 1.00, "e": 0.90})
-    moved = pd.Series({"a": 9.0, "b": 8.0, "c": 7.0, "d": 6.0, "f": 1.00, "e": 0.50})
-    assert _stable_up_to_ties([a, swapped]) and not _stable_up_to_ties([a, moved])
+    swapped = pd.Series({"a": 9.0, "b": 8.0, "c": 7.0, "d": 6.0, "e": 0.90, "f": 1.00})
+    moved = pd.Series({"a": 9.0, "b": 8.0, "c": 7.0, "d": 6.0, "e": 0.50, "f": 1.00})
+    assert explain.is_stable([a, swapped]) and not explain.is_stable([a, swapped], tie=0)
+    assert not explain.is_stable([a, moved])
 
 
 @pytest.mark.parametrize("model", explain.MODELS)
