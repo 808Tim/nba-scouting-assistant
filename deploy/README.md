@@ -4,12 +4,16 @@ Public demo = two free services:
 
 | Part | Host | Source |
 |---|---|---|
-| API (FastAPI, models, `predictions.sqlite`) | Hugging Face Space (Docker, 16 GB RAM) | image `ghcr.io/808tim/nba-scouting-api:latest` |
+| API (FastAPI, models, `predictions.sqlite`) | Render, free web service (512 MB) | image `ghcr.io/808tim/nba-scouting-api:latest` |
 | Web app (React build) | Cloudflare Pages | `web/` in this repo, built on every push to `main` |
 
-Why not Render: the API container peaks at about 450 MB and Render's free tier allows 512 MB.
 Trained models are not in git, so the API image is built locally with the models inside and pushed
-to GitHub Container Registry; the Space only pulls it.
+to GitHub Container Registry; Render only pulls it.
+
+Memory: the container peaks at about 450 MB, Render's free instance has 512 MB. Enough for a demo with
+a few users at a time. If the service restarts with "out of memory", the same image runs on
+Google Cloud Run with 1-2 GB (free quota, needs a billing account).
+(Hugging Face Docker Spaces were the first choice: they now need a paid plan.)
 
 ## 1. Build and push the API image (after every retrain)
 
@@ -20,10 +24,11 @@ docker push ghcr.io/808tim/nba-scouting-api:latest
 ```
 
 First time only:
-- GitHub > Settings > Developer settings > Personal access tokens (classic) > a token with `write:packages`.
+- GitHub > Settings > Developer settings > Personal access tokens > **Tokens (classic)** > a token
+  with `write:packages` (fine-grained tokens do not work with GHCR).
 - `docker login ghcr.io -u 808Tim` and paste the token as the password.
 - After the first push: GitHub > your profile > Packages > `nba-scouting-api` > Package settings >
-  Change visibility > **Public** (the Space pulls it without credentials).
+  Change visibility > **Public** (Render pulls it without credentials).
 
 Check the image locally before pushing:
 
@@ -32,20 +37,22 @@ docker run --rm -p 8001:8000 ghcr.io/808tim/nba-scouting-api:latest
 # http://localhost:8001/health -> "predictions": {"players": ...}, every model "stub": false
 ```
 
-## 2. Hugging Face Space (first time)
+## 2. Render (first time)
 
-1. huggingface.co > New Space: SDK **Docker**, template Blank, hardware **CPU basic (free)**, public.
-2. Put the two files from `deploy/hf-space/` (`Dockerfile`, `README.md`) into the Space repo
-   (upload in the web UI, or clone the Space repo and push them).
-3. Space > Settings > Variables and secrets:
-   - secret `GEMINI_API_KEY` (without it `/ask` answers with the offline parser and template text);
-   - variable `LLM_PROVIDER` = `gemini`;
-   - variable `LLM_MODEL` = the chain from `.env.example`;
-   - variable `CORS_ORIGINS` = the Cloudflare Pages URL, e.g. `https://nba-scouting.pages.dev`.
-4. The API is then at `https://<hf-user>-<space-name>.hf.space` (`/docs`, `/health`).
+render.com > New > **Web Service** > **Existing Image**:
 
-After a new image push: Space > Settings > **Factory rebuild**.
-A free Space sleeps after 48 h without visits; the first request then takes about a minute.
+| Setting | Value |
+|---|---|
+| Image URL | `ghcr.io/808tim/nba-scouting-api:latest` |
+| Instance type | **Free** |
+| Health check path (Advanced) | `/health` |
+| Environment | `GEMINI_API_KEY` (secret; without it `/ask` uses the offline parser and template answers), `LLM_PROVIDER` = `gemini`, `LLM_MODEL` = the chain from `.env.example`, `CORS_ORIGINS` = the Cloudflare Pages URL |
+
+Render sets `$PORT` itself; the image listens on it. The API is then at `https://<service>.onrender.com`
+(`/docs`, `/health`).
+
+After a new image push: service > **Manual Deploy** > Deploy latest reference.
+A free service sleeps after 15 minutes without requests; the first request then takes about a minute.
 
 ## 3. Cloudflare Pages (first time)
 
@@ -57,10 +64,10 @@ Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git > `nba-
 | Root directory | `web` |
 | Build command | `npm run build` |
 | Build output directory | `dist` |
-| Environment variables | `VITE_API_URL` = the Space URL (no trailing slash), `NODE_VERSION` = `24` |
+| Environment variables | `VITE_API_URL` = the Render URL (no trailing slash), `NODE_VERSION` = `24` |
 
 Client-side routes (`/players`, `/player/123`) work without extra config: with no `404.html`,
-Pages serves `index.html` for unknown paths. Then put the Pages URL into the Space's `CORS_ORIGINS`.
+Pages serves `index.html` for unknown paths. Then put the Pages URL into Render's `CORS_ORIGINS`.
 
 ## Local run with Docker (the methodology document's setup)
 
