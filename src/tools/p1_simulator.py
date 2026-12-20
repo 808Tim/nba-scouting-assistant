@@ -1,14 +1,4 @@
-"""P1: rookie career simulator (T5.2, methodology Algorithm 1). Owner: role B.
-
-STUB (step 0): signature and return format are fixed (see team/B_money.md). The body is a
-simplified Algorithm 1 so role C can call it now:
-- analogs: drafted 2000..(live-5), |age diff| <= 1, |pick diff| <= 5, then the 25 nearest in
-  m1_similarity.career_space on the rookie season (if the rookie has one), else by pick diff;
-- years 1-5: analog BPM (out of the league / < 250 min -> -2.0), minutes, salary share;
-- NO M2 shift yet (y_hat_r - y_hat_a = 0), fair salary path = analog median share * cap_now,
-  value per $ = median analog VI per year relative to the league median VI.
-Role B: add the M2 shift, the M3 fair path, the M4 value per $, and the 2015-2020 backtest.
-"""
+"""P1: historical analog rookie-career simulator (T5.2, methodology Algorithm 1)."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -18,9 +8,9 @@ import pandas as pd
 
 from src import data
 from src.config import LIVE_SEASON
-from src.models import m1_similarity
+from src.models import m1_similarity, m2_potential, m3_salary, m4_value
 
-IS_STUB = True
+IS_STUB = False
 N_ANALOGS = 25
 AGE_TOL, PICK_TOL = 1, 5
 YEARS = 5
@@ -30,31 +20,35 @@ FULL_SEASON_MIN = 82 * 48
 
 @lru_cache(maxsize=None)
 def _pool() -> pd.DataFrame:
-    """Drafted players with 5 complete seasons available, one row per player."""
+    """Players drafted 2000 through LIVE_SEASON-5 with a full five-year window."""
     bp = data.bref_players()
     p = bp[bp["draft_pick"].notna() & bp["draft_year"].between(2000, LIVE_SEASON - YEARS)].copy()
     p["draft_age"] = p["draft_year"] - p["birth_year"]
-    return p[["bref_id", "draft_year", "draft_pick", "draft_age"]].reset_index(drop=True)
+    return p.dropna(subset=["draft_age", "draft_pick"])[
+        ["bref_id", "draft_year", "draft_pick", "draft_age"]].drop_duplicates("bref_id").reset_index(drop=True)
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=1)
 def _salary_share() -> dict[tuple[str, int], float]:
-    m = data.bref_to_player_id()
-    ps = data.player_seasons()[["player_id", "season", "salary_pct_cap"]].dropna()
-    ps = ps.merge(m[["bref_id", "player_id"]], on="player_id")
-    return {(b, int(s)): float(v) for b, s, v in zip(ps["bref_id"], ps["season"], ps["salary_pct_cap"])}
+    mapping = data.bref_to_player_id()[["bref_id", "player_id"]]
+    ps = data.player_seasons()[["player_id", "season", "salary_pct_cap"]].dropna(subset=["salary_pct_cap"])
+    ps = ps.merge(mapping, on="player_id", how="inner")
+    return {(str(b), int(s)): float(v) for b, s, v in
+            zip(ps["bref_id"], ps["season"], ps["salary_pct_cap"])}
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=1)
 def _league_vi_median() -> float:
-    ps = data.player_seasons()
+    """Pre-M3-era fallback normalizer, using the project value formula on actual salaries."""
+    ps = data.player_seasons().drop(columns=["bref_id"], errors="ignore")
     e = ps[ps["train_eligible"] & ps["salary_pct_cap"].notna()]
-    raw = (e["br_bpm"].fillna(data.REPLACEMENT_BPM) + 2.0) * e["min_pct"] / e["salary_pct_cap"]
-    return float(np.nanmedian(raw))
+    raw = (e["br_bpm"].fillna(data.REPLACEMENT_BPM) - data.REPLACEMENT_BPM) * e["min_pct"] / e["salary_pct_cap"]
+    value = float(np.nanmedian(raw))
+    return value if np.isfinite(value) and abs(value) > 1e-12 else 1.0
 
 
-def _rookie(player_id: int | None, profile: dict | None) -> tuple[int, float, pd.DataFrame | None]:
-    """(draft_pick, age at draft, rookie-season B-Ref row or None)."""
+def _rookie(player_id: int | None, profile: dict | None) -> tuple[int, float, pd.DataFrame | None, str | None]:
+    """Return draft pick/age and optional rookie-season B-Ref row and ID."""
     if player_id is not None:
         p = data.players()
         hit = p[p["player_id"] == player_id]
@@ -62,62 +56,171 @@ def _rookie(player_id: int | None, profile: dict | None) -> tuple[int, float, pd
             raise data.PlayerNotFound((player_id, "draft"))
         r = hit.iloc[0]
         age = float(r["draft_year"] - r["birth_year"]) if pd.notna(r["birth_year"]) else 20.0
+        bid = None if pd.isna(r.get("bref_id")) else str(r["bref_id"])
         b = data.bref_season()
-        first = b[(b["bref_id"] == r["bref_id"]) & (b["season"] == r["draft_year"])]
-        return int(r["draft_pick"]), age, (first if not first.empty else None)
+        first = b[(b["bref_id"] == bid) & (b["season"] == r["draft_year"])] if bid else b.iloc[0:0]
+        return int(r["draft_pick"]), age, (first if not first.empty else None), bid
     if not profile or "draft_pick" not in profile:
         raise ValueError("give player_id or a profile with at least draft_pick (and age)")
-    return int(profile["draft_pick"]), float(profile.get("age", 20.0)), None
+    return int(profile["draft_pick"]), float(profile.get("age", 20.0)), None, None
+
+
+def _mapped_rows(keys: list[tuple[str, int]]) -> pd.DataFrame:
+    """Player-season rows for B-Ref ID/year pairs with NBA player ID matches."""
+    if not keys:
+        return data.player_seasons().iloc[0:0].assign(bref_id=pd.Series(dtype=str))
+    wanted = pd.DataFrame(keys, columns=["bref_id", "season"]).drop_duplicates()
+    mapping = data.bref_to_player_id()[["bref_id", "player_id"]].drop_duplicates()
+    ps = data.player_seasons().drop(columns=["bref_id"], errors="ignore")
+    return wanted.merge(mapping, on="bref_id", how="inner").merge(ps, on=["player_id", "season"], how="inner")
+
+
+def _forecast_map(keys: list[tuple[str, int]]) -> dict[tuple[str, int], float]:
+    rows = _mapped_rows(keys)
+    if rows.empty:
+        return {}
+    pred = m2_potential.predict_frame(rows)
+    return {(str(b), int(s)): float(v) for b, s, v in zip(rows["bref_id"], rows["season"], pred["bpm_t2"])}
+
+
+def _fair_share_map(keys: list[tuple[str, int]]) -> dict[tuple[str, int], float]:
+    rows = _mapped_rows(keys)
+    if rows.empty:
+        return {}
+    pred = m3_salary.predict_frame(rows)
+    return {(str(b), int(s)): float(v) for b, s, v in zip(rows["bref_id"], rows["season"], pred["share_hat"])}
+
+
+def _value_map(seasons: set[int]) -> dict[tuple[int, int], float]:
+    values: dict[tuple[int, int], float] = {}
+    for season in sorted(s for s in seasons if s >= int(data.player_seasons()["season"].min())):
+        values.update(_m4_season_values(season))
+    return values
+
+
+@lru_cache(maxsize=32)
+def _m4_season_values(season: int) -> dict[tuple[int, int], float]:
+    table = m4_value.value_table(season)
+    return {(int(pid), season): float(vi) for pid, vi in zip(table["player_id"], table["vi"])
+            if np.isfinite(vi)}
 
 
 def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
-    """Bad / typical / best career paths for years 1-5 and a TAKE / DON'T TAKE verdict.
+    """Estimate five rookie seasons from 25 historical analogs and issue a TAKE verdict.
 
-    {"years": [{"year", "bpm_p10", "bpm_p50", "bpm_p90", "min_p50", "salary_share_p50", "fair_usd"}],
-     "value_per_dollar": float, "share_below_repl_y3": float,
-     "verdict": "TAKE" | "DON'T TAKE", "analogs": [{"bref_id", "draft_year"}]}
-    profile (no player_id): {"draft_pick", "age", ...}.
+    `profile` is draft-day data: draft_pick, age, and any available combine attributes.
+    A real player_id can use that player's rookie season for M1/M2 matching.
     """
-    pick, age, rookie_row = _rookie(player_id, profile)
+    pick, age, rookie_row, rookie_bid = _rookie(player_id, profile)
     pool = _pool()
-    cand = pool[((pool["draft_age"] - age).abs() <= AGE_TOL) & ((pool["draft_pick"] - pick).abs() <= PICK_TOL)]
-    b = data.bref_season()
+    # Time-machine calls can pass as_of_year. Only analogs with five seasons
+    # completed by that draft date are eligible, so later careers cannot leak in.
+    as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
+    last_known_draft = min(LIVE_SEASON - YEARS, as_of - YEARS)
+    pool = pool[pool["draft_year"] <= last_known_draft]
+    cand = pool[((pool["draft_age"] - age).abs() <= AGE_TOL) &
+                ((pool["draft_pick"] - pick).abs() <= PICK_TOL)].copy()
+    if rookie_bid is not None:
+        cand = cand[cand["bref_id"].astype(str) != rookie_bid]
+
+    bref = data.bref_season()
     if rookie_row is not None and len(cand) > N_ANALOGS:
-        firsts = cand.merge(b, left_on=["bref_id", "draft_year"], right_on=["bref_id", "season"], how="inner")
-        d = np.linalg.norm(m1_similarity.career_space(firsts) - m1_similarity.career_space(rookie_row)[0], axis=1)
-        cand = firsts.assign(_d=d).nsmallest(N_ANALOGS, "_d")[["bref_id", "draft_year"]]
-    else:
-        cand = cand.assign(_d=(cand["draft_pick"] - pick).abs()).nsmallest(N_ANALOGS, "_d")[["bref_id", "draft_year"]]
+        firsts = cand.merge(bref, left_on=["bref_id", "draft_year"], right_on=["bref_id", "season"], how="inner")
+        target_space = m1_similarity.career_space(rookie_row)
+        if len(firsts) and target_space.size:
+            dist = np.linalg.norm(m1_similarity.career_space(firsts) - target_space[0], axis=1)
+            cand = firsts.assign(_distance=dist).nsmallest(N_ANALOGS, "_distance")[
+                ["bref_id", "draft_year", "draft_pick", "draft_age"]]
+    if len(cand) > N_ANALOGS:
+        cand = cand.assign(_pick_diff=(cand["draft_pick"] - pick).abs(),
+                           _age_diff=(cand["draft_age"] - age).abs()).sort_values(
+                               ["_pick_diff", "_age_diff", "draft_year"]).head(N_ANALOGS)
+    cand = cand.reset_index(drop=True)
     if cand.empty:
-        raise data.PlayerNotFound((player_id, "no analogs"))
+        raise data.PlayerNotFound((player_id if player_id is not None else profile, "no analogs"))
 
-    seasons = b.set_index(["bref_id", "season"])[["bpm", "mp"]]
-    share = _salary_share()
-    bpm = np.full((len(cand), YEARS), data.REPLACEMENT_BPM)
-    mins = np.zeros((len(cand), YEARS))
-    sal = np.full((len(cand), YEARS), np.nan)
+    b = bref.set_index(["bref_id", "season"])[["bpm", "mp"]]
+    share_actual = _salary_share()
+    keys = [(str(bid), int(dy) + y) for bid, dy in zip(cand["bref_id"], cand["draft_year"])
+            for y in range(YEARS)]
+    analog_forecast = _forecast_map([(str(bid), int(dy)) for bid, dy in zip(cand["bref_id"], cand["draft_year"])])
+    fair_share = _fair_share_map(keys)
+    id_map = data.bref_to_player_id().drop_duplicates("bref_id").set_index("bref_id")["player_id"].to_dict()
+
+    target_forecast = None
+    if player_id is not None and rookie_row is not None and rookie_bid is not None:
+        key = (rookie_bid, int(rookie_row.iloc[0]["season"]))
+        target_forecast = _forecast_map([key]).get(key)
+    if target_forecast is None and analog_forecast:
+        # A draft-day profile has no NBA season row for M2 yet. Center the M2
+        # corrections on the comparable cohort's median forecast in that case.
+        target_forecast = float(np.median(list(analog_forecast.values())))
+
+    n = len(cand)
+    bpm = np.full((n, YEARS), data.REPLACEMENT_BPM, dtype=float)
+    shifted_bpm = np.full_like(bpm, data.REPLACEMENT_BPM)
+    minutes = np.zeros((n, YEARS), dtype=float)
+    actual_share = np.full((n, YEARS), np.nan, dtype=float)
+    fair_shares = np.full((n, YEARS), np.nan, dtype=float)
+    analog_vi = np.full((n, YEARS), np.nan, dtype=float)
     for i, (bid, dy) in enumerate(zip(cand["bref_id"], cand["draft_year"])):
+        bid, dy = str(bid), int(dy)
+        a_forecast = analog_forecast.get((bid, dy))
+        shift = (target_forecast - a_forecast) if target_forecast is not None and a_forecast is not None else 0.0
         for k in range(YEARS):
-            key = (bid, int(dy) + k)
-            if key in seasons.index:
-                bp, mp = seasons.loc[key]
-                mins[i, k] = mp
-                if mp >= 250 and pd.notna(bp):
-                    bpm[i, k] = bp
-            sal[i, k] = share.get(key, np.nan)
+            s = dy + k
+            key = (bid, s)
+            if key in b.index:
+                bp, mp = b.loc[key]
+                if np.isscalar(mp) and pd.notna(mp):
+                    minutes[i, k] = max(float(mp), 0.0)
+                if minutes[i, k] >= 250 and pd.notna(bp):
+                    bpm[i, k] = float(bp)
+            shifted_bpm[i, k] = bpm[i, k] + shift
+            actual_share[i, k] = share_actual.get(key, np.nan)
+            fair_shares[i, k] = fair_share.get(key, actual_share[i, k])
 
-    years, vpd = [], []
+    years = []
+    vi_table = _value_map({int(dy) + k for dy in cand["draft_year"] for k in range(YEARS)})
+    # Current M4 tables supply comparable value for mapped NBA seasons. Older seasons
+    # use the same production/share formula, normalized to the league's historical median.
     for k in range(YEARS):
-        p10, p50, p90 = np.percentile(bpm[:, k], [10, 50, 90])
-        s50 = float(np.nanmedian(sal[:, k])) if np.isfinite(sal[:, k]).any() else float("nan")
-        m50 = float(np.median(mins[:, k]))
+        p10, p50, p90 = np.percentile(shifted_bpm[:, k], [10, 50, 90])
+        market_share = actual_share[:, k]
+        fair_share_k = fair_shares[:, k]
+        if not np.isfinite(fair_share_k).any():
+            global_share = float(np.nanmedian(list(share_actual.values()))) if share_actual else 0.03
+            fair_share_k = np.full(n, global_share if np.isfinite(global_share) else 0.03)
+        else:
+            fallback = float(np.nanmedian(fair_share_k))
+            fair_share_k = np.where(np.isfinite(fair_share_k), fair_share_k, fallback)
+        fair_share_k = np.clip(fair_share_k, 0.001, 0.55)
+        if not np.isfinite(market_share).any():
+            market_median = float(np.nanmedian(fair_share_k))
+        else:
+            market_median = float(np.nanmedian(market_share))
+        fair_median = float(np.nanmedian(fair_share_k))
+        m50 = float(np.median(minutes[:, k]))
         years.append({"year": k + 1, "bpm_p10": float(p10), "bpm_p50": float(p50), "bpm_p90": float(p90),
-                      "min_p50": m50, "salary_share_p50": s50, "fair_usd": s50 * data.cap_now()})
-        if np.isfinite(s50) and s50 > 0:
-            vpd.append((p50 + 2.0) * (m50 / FULL_SEASON_MIN) / s50 / _league_vi_median())
-    value_per_dollar = float(np.mean(vpd)) if vpd else float("nan")
-    below = float(np.mean(bpm[:, 2] <= data.REPLACEMENT_BPM))
+                      "min_p50": m50, "salary_share_p50": market_median,
+                      "fair_usd": fair_median * data.cap_now()})
+
+        raw_proxy = (shifted_bpm[:, k] - data.REPLACEMENT_BPM) * (minutes[:, k] / FULL_SEASON_MIN) / fair_share_k
+        proxy = raw_proxy / _league_vi_median()
+        for i, (bid, dy) in enumerate(zip(cand["bref_id"], cand["draft_year"])):
+            player = id_map.get(bid)
+            value = vi_table.get((int(player), int(dy) + k)) if player is not None else None
+            if value is not None and np.isfinite(value):
+                proxy[i] = value
+        if np.isfinite(proxy).any():
+            # Median normalized M4 value per season is the analog cohort's value/$.
+            years[-1]["_value_per_dollar"] = float(np.nanmedian(proxy))
+
+    vpd_values = [y.pop("_value_per_dollar") for y in years if "_value_per_dollar" in y]
+    value_per_dollar = float(np.mean(vpd_values)) if vpd_values else 0.0
+    below = float(np.mean(shifted_bpm[:, 2] <= data.REPLACEMENT_BPM))
     verdict = "TAKE" if value_per_dollar >= 1.0 and below < REPL_SHARE_MAX else "DON'T TAKE"
     return {"years": years, "value_per_dollar": value_per_dollar, "share_below_repl_y3": below,
             "verdict": verdict,
-            "analogs": [{"bref_id": str(a), "draft_year": int(y)} for a, y in zip(cand["bref_id"], cand["draft_year"])]}
+            "analogs": [{"bref_id": str(bid), "draft_year": int(dy)}
+                        for bid, dy in zip(cand["bref_id"], cand["draft_year"])]}

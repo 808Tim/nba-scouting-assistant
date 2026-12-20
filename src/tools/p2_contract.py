@@ -4,9 +4,8 @@
 ratio = sum_s WS_s * ($/WS)_s / sum_s salary_s over the contract's completed seasons;
 > 1.2 justified (bargain), 0.8-1.2 fair, < 0.8 overpaid (methodology formula 5).
 
-Step 0: a first version of the formula so role C can call it. Role B owns it: validate on
-20 well-known contracts vs the salary-rank baseline, decide how to treat the live season,
-and replace the fair_share stub source once M3 is real (the call stays the same).
+Completed seasons only contribute to the verdict. The in-progress season remains visible in
+the season details but is excluded from the ratio because its win shares are incomplete.
 """
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from src import data
 from src.config import LIVE_SEASON
 from src.models import m3_salary
 
-IS_STUB = True
+IS_STUB = False
 JUSTIFIED, OVERPAID = 1.2, 0.8
 MARKET_TYPES = ("regular", "max")
 
@@ -28,23 +27,25 @@ def _dollars_per_ws() -> pd.Series:
     ps = data.player_seasons()
     ok = ps[ps["salary"].notna() & ps["br_ws"].notna()]
     g = ok.groupby("season")
-    return g["salary"].sum() / g["br_ws"].sum()
+    salary, ws = g["salary"].sum(), g["br_ws"].sum()
+    rate = salary / ws.where(ws > 0)
+    return rate.replace([float("inf"), -float("inf")], pd.NA).dropna()
 
 
-def _pick_contract(player_id: int, contract_id: int | None) -> pd.Series:
+def _pick_contract(player_id: int, contract_id: str | int | None) -> pd.Series:
     c = data.contracts()
     if contract_id is not None:
-        hit = c[(c["contract_id"] == contract_id) & (c["player_id"] == player_id)]
+        hit = c[(c["contract_id"].astype(str) == str(contract_id)) & (c["player_id"] == player_id)]
     else:
         mine = c[c["player_id"] == player_id].sort_values("sign_season")
         market = mine[mine["type"].isin(MARKET_TYPES)]
-        hit = (market if not market.empty else mine).tail(1)
+        hit = market.tail(1)
     if hit.empty:
         raise data.PlayerNotFound((player_id, contract_id))
     return hit.iloc[0]
 
 
-def check_contract(player_id: int, contract_id: int | None = None) -> dict:
+def check_contract(player_id: int, contract_id: str | int | None = None) -> dict:
     """Value vs pay of one contract (default: the player's latest market contract).
 
     {"contract_id", "sign_season", "type", "ratio" (None if no completed season),
@@ -63,9 +64,12 @@ def check_contract(player_id: int, contract_id: int | None = None) -> dict:
         seasons.append({"season": s, "salary": None if pd.isna(r["salary"]) else float(r["salary"]),
                         "ws": None if pd.isna(r["br_ws"]) else float(r["br_ws"]),
                         "bpm": None if pd.isna(r["br_bpm"]) else float(r["br_bpm"])})
-        if s < LIVE_SEASON and pd.notna(r["salary"]) and pd.notna(r["br_ws"]) and s in rate.index:
-            earned += float(r["br_ws"]) * float(rate[s])
+        # Pay is part of the denominator even if the player's WS record is missing;
+        # missing production contributes zero value rather than making the deal look cheaper.
+        if s < LIVE_SEASON and pd.notna(r["salary"]) and s in rate.index:
             paid += float(r["salary"])
+            if pd.notna(r["br_ws"]):
+                earned += float(r["br_ws"]) * float(rate[s])
 
     ratio = earned / paid if paid > 0 else None
     if ratio is None:
@@ -81,5 +85,5 @@ def check_contract(player_id: int, contract_id: int | None = None) -> dict:
         fair_share = m3_salary.fair_salary(player_id, first - 1)["share"]
     except data.PlayerNotFound:
         fair_share = None
-    return {"contract_id": int(k["contract_id"]), "sign_season": first, "type": str(k["type"]),
+    return {"contract_id": str(k["contract_id"]), "sign_season": first, "type": str(k["type"]),
             "ratio": ratio, "verdict": verdict, "seasons": seasons, "fair_share": fair_share}
