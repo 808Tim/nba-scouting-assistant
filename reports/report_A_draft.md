@@ -1,6 +1,6 @@
 # Players: data, features, M1, M2 and SHAP (draft)
 
-*All model results are on the validation seasons (2019-20 and 2020-21). **[TEST]** marks a place for the final test result (2021-22 to 2023-24). A season is named by its start year: 2019 means 2019-20.*
+*Unless marked as test, model results are on the validation seasons (2019-20 and 2020-21). The test seasons (2021-22 to 2023-24) were evaluated once, at the end, with frozen models; all details are in `final_metrics_A.md`. A season is named by its start year: 2019 means 2019-20.*
 
 ## 1. Data and collection
 
@@ -56,36 +56,38 @@ A player with no NBA game in *t+2* gets **-2.0** and 0. Without these players th
 
 **Comparison with the five classic positions:**
 
-| Metric | M1 | Positions | Random | M1, test |
-|---|---|---|---|---|
-| Silhouette | 0.106 | 0.025 | – | [TEST] |
-| Same top-10 neighbours one season later | 30.2% | 11.0% | 3.0% | [TEST] |
+| Metric | M1 | Positions | Random | M1, test | Positions, test |
+|---|---|---|---|---|---|
+| Silhouette | 0.106 | 0.025 | – | **0.100** | 0.012 |
+| Same top-10 neighbours one season later | 30.2% | 11.0% | 3.0% | **28.0%** | 10.6% |
 
-M1 wins on both metrics; the second is the fairer one, because the silhouette favours M1 by design. All silhouettes are low: styles overlap, and an archetype is not a separate group.
+M1 wins on both metrics, on validation and on test; the second is the fairer one, because the silhouette favours M1 by design. All silhouettes are low: styles overlap, and an archetype is not a separate group.
 
 **League trend.** From 2013-14 to 2025-26, 3-and-D wings grow from 13% to 21% of players, while traditional bigs almost disappear (13% to 2%).
 
-*Figures: `m1_01_choose_k.png`, `m1_02_pca_archetypes.png`, `m1_03_pca_by_archetype.png`*
+*Figures: `m1_01_choose_k.png`, `m1_02_pca_archetypes.png`, `m1_03_pca_by_archetype.png`, `final_m1_vs_positions.png`*
 
 ## 5. M2: the future of young players
 
-M2 covers players up to 25 years old: 1,094 training rows and 417 validation rows. Seasons with more minutes get more weight. All models are tuned with expanding-window cross-validation inside the training seasons.
+M2 covers players up to 25 years old: 1,094 training rows and 417 validation rows and 656 test rows. Seasons with more minutes get more weight. All models are tuned with expanding-window cross-validation inside the training seasons.
 
 ### M2a: BPM in two seasons
 
 | Model | MAE | RMSE | MAE, test |
 |---|---|---|---|
-| **Random Forest (chosen)** | **1.110** | **1.479** | **[TEST]** |
+| **Random Forest (chosen)** | **1.110** | **1.479** | **1.227** |
 | LightGBM | 1.133 | 1.494 | |
 | Ridge | 1.181 | 1.546 | |
 | Decision tree | 1.227 | 1.631 | |
 | 15 most comparable past players | 1.325 | 1.835 | |
-| Baseline: same BPM as now | 1.452 | 1.872 | [TEST] |
-| Baseline: average for the age | 1.696 | 2.319 | [TEST] |
+| Baseline: same BPM as now | 1.452 | 1.872 | 1.554 |
+| Baseline: average for the age | 1.696 | 2.319 | 1.749 |
 
 The Random Forest has the lowest error: 24% below "same BPM" and 35% below the age curve. However, a straight line on current BPM alone already gives 60% of the gain over "same BPM" (MAE 1.246). The model is also careful: it underestimates players who end above +4 by 2.3 points on average, so it does not find breakouts.
 
-*Figures: `m2_01_predicted_vs_actual.png`, `m2_02_error_by_age.png`, `m2_03_feature_importance.png`*
+**Test.** The error rises to 1.227, but the "same BPM" baseline also gets worse (1.554), so the model is still 21% better (gain 0.328, 95% interval 0.257 to 0.398) and 30% better than the age curve. RMSE is 1.657, against 1.957 for "same BPM". Measured against published BPM, without our shrinkage, the gain is smaller: 11% (1.835 against 2.054).
+
+*Figures: `m2_01_predicted_vs_actual.png`, `m2_02_error_by_age.png`, `m2_03_feature_importance.png`, `final_m2a_test.png`*
 
 ### M2b: starter in two seasons
 
@@ -93,26 +95,28 @@ In validation, 36.2% of the young players are starters two seasons later. Among 
 
 | Model | ROC-AUC | PR-AUC | F1* | Brier | PR-AUC, test |
 |---|---|---|---|---|---|
-| **Random Forest (chosen)** | **0.845** | **0.767** | **0.671** | **0.155** | **[TEST]** |
+| **Random Forest (chosen)** | **0.845** | **0.767** | **0.671** | **0.155** | **0.757** |
 | LightGBM | 0.846 | 0.774 | 0.677 | 0.149 | |
 | Logistic regression | 0.834 | 0.751 | 0.669 | 0.158 | |
-| Baseline: minutes only | 0.798 | 0.710 | 0.657 | 0.178 | [TEST] |
-| Baseline: majority class | 0.500 | 0.362 | 0.000 | 0.231 | [TEST] |
+| Baseline: minutes only | 0.798 | 0.710 | 0.657 | 0.178 | 0.725 |
+| Baseline: majority class | 0.500 | 0.362 | 0.000 | 0.231 | 0.354 |
 
 *\* The threshold for each validation season was chosen on the other one, which is more honest than choosing it on the same rows.*
 
 **Model choice.** We chose the Random Forest once, on validation, and then fixed it. LightGBM leads by only 0.007 in PR-AUC (interval -0.013 to 0.028), which is within noise, while the forest has more stable SHAP explanations, and they are in probability points.
 
-**Result.** The gain over the minutes baseline is 0.057, with an interval from -0.000 to 0.110. It is likely but **borderline**. Isotonic calibration, fitted only on training seasons, turns the scores into probabilities and lowers the Brier score from 0.160 to 0.155.
+**Validation.** The gain over the minutes baseline is 0.057, with an interval from -0.000 to 0.110. It is likely but **borderline**. Isotonic calibration, fitted only on training seasons, turns the scores into probabilities and lowers the Brier score from 0.160 to 0.155.
 
-*Figures: `m2_04_roc_pr.png`, `m2_05_calibration.png`*
+**Test.** The model ranks as well as before (ROC-AUC 0.848, PR-AUC 0.757, F1 0.696 with the validation threshold, Brier 0.153). But minutes alone reach 0.725, so the gain is only 0.032, with an interval from -0.008 to 0.074. It includes zero: **we cannot show that M2b ranks players better than minutes alone**. Its calibrated probabilities remain useful (Brier 0.153 against 0.162 for minutes).
+
+*Figures: `m2_04_roc_pr.png`, `m2_05_calibration.png`, `final_m2b_test.png`*
 
 ## 6. SHAP: why the model says so
 
 SHAP splits a forecast into a starting value plus one contribution per feature. We add them up within the nine feature groups, so a scout sees reasons like "playing time" and not 91 numbers. M2b is explained before calibration, because calibrated probabilities cannot be split into parts.
 
-- **Additivity.** The parts add up to the model output on all 417 validation rows (largest error below 1e-13, required 1e-6). Test rows: [TEST].
-- **Stability.** With three random seeds, both models keep the same five most important groups.
+- **Additivity.** The parts add up to the model output on all 417 validation rows (largest error below 1e-13, required 1e-6), on all 656 test rows and on all 1,716 player-seasons of the test seasons.
+- **Stability.** With three random seeds, both models keep the same five most important groups, on validation and on test.
 - **M2a** depends almost only on overall impact (1.26 BPM points on average; the next group has 0.13).
 - **M2b** depends on playing time (20 percentage points), then overall impact (9).
 
@@ -122,13 +126,15 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 - **Victor Wembanyama** (+6.2): his current BPM of 16.2 explains nearly the whole forecast.
 - **Scoot Henderson** (-1.7): his current BPM of -5.9 pulls both forecasts down.
 
-*Figures: `shap_01_global_groups.png`, `shap_02_beeswarm_m2a.png`, `shap_03_beeswarm_m2b.png`, `shap_04_examples.png`*
+*Figures: `shap_01_global_groups.png`, `shap_02_beeswarm_m2a.png`, `shap_03_beeswarm_m2b.png`, `shap_04_examples.png`, `final_shap_groups.png`*
 
 ## 7. Limitations
 
-- **Validation results are slightly optimistic**, because we also used these seasons to choose the models. The test result is the fair one: [TEST].
+- **Validation results were slightly optimistic**, because we also used these seasons to choose the models. On test, the M2a error is higher (MAE 1.227 against 1.110, R² 0.46 against 0.60), although its gain over "same BPM" is almost the same (0.328 against 0.343).
+- **M2b is not proven better than minutes.** Its PR-AUC gain fell from 0.057 to 0.032 on test, and both intervals include zero.
+- **M1 ages slowly.** Its neighbours are a little less stable on test (28.0% against 30.2%), and traditional bigs are now only 1.5% of players: the archetypes were fitted on 2013-2018.
 - **Little data for tuning.** The target is known only two seasons later, so there are only two cross-validation folds.
-- **M2b is weaker for some players.** For those who do not start yet, it ranks no better than minutes (PR-AUC 0.434 against 0.457, within noise). For players over 25 it is too high (44% predicted, 28% real).
+- **M2b is weaker for some players.** For those who do not start yet, results are mixed: behind minutes on validation (PR-AUC 0.434 against 0.457), ahead on test (0.422 against 0.369). For players over 25 it is too high (test: 44% predicted, 30% real), and also for young players under 250 minutes (17% predicted, 2% real).
 - **Live season.** Games, starts and VORP are scaled to 82 games. We cannot validate this, because we have no mid-season data from past years.
 - **Little defensive data.** "3-and-D" describes the shots a player takes, not how well he defends.
 - **SHAP explains the model**, not the real causes of a player's development.
@@ -151,21 +157,21 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 
 **3. M1: nine play styles instead of five positions**
 - PCA + KMeans, k = 9
-- 30% of the closest neighbours stay the same a year later (positions: 11%)
+- 30% of the closest neighbours stay the same a year later (positions: 11%); on test 28%
 - 3-and-D wings grow, traditional bigs almost disappear
 - *Figure: `m1_02_pca_archetypes.png`*
 
 **4. M2a: how good will he be in two seasons?**
 - Random Forest: error 1.110, 24% lower than "same BPM as now"
 - Careful model: it does not find breakouts
-- Test result: [TEST]
-- *Figure: `m2_01_predicted_vs_actual.png`*
+- Test: error 1.227, 21% lower than "same BPM"; the gain is confirmed
+- *Figure: `final_m2a_test.png`*
 
 **5. M2b: will he be a starter?**
 - PR-AUC 0.767, against 0.710 for minutes only: likely better, but borderline
 - Random Forest chosen over LightGBM: equal within noise, more stable explanations
-- Test result: [TEST]
-- *Figure: `m2_04_roc_pr.png`*
+- Test: PR-AUC 0.757 against 0.725; the interval of the gain includes zero, so it is not proven
+- *Figure: `final_m2b_test.png`*
 
 **6. SHAP: every forecast comes with reasons**
 - BPM forecast: current impact; starter forecast: playing time
