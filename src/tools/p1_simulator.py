@@ -78,6 +78,104 @@ def conformal_widening_factor(p10, p90, actual, coverage: float = 0.80) -> float
 
 
 @lru_cache(maxsize=1)
+def _calibration_rows() -> pd.DataFrame:
+    """Raw analog intervals and outcomes for historical draft cohorts.
+
+    The interval for each cohort is made from the same age/pick analog selection
+    used by P1. The M2 forecast shift is applied from the analog forecasts, and
+    outcomes are replacement BPM when a player did not reach 250 minutes.
+    """
+    donors = _pool()
+    targets = data.bref_players().dropna(subset=["bref_id", "draft_year", "draft_pick", "birth_year"]).copy()
+    targets["draft_year"] = targets["draft_year"].astype(int)
+    targets["draft_pick"] = targets["draft_pick"].astype(int)
+    targets["draft_age"] = targets["draft_year"] - targets["birth_year"].astype(float)
+    targets = targets[
+        targets["draft_year"].between(2000, LIVE_SEASON - 1)
+        & targets["draft_pick"].between(1, 60)
+    ].drop_duplicates("bref_id")
+
+    forecast_keys = [(str(row.bref_id), int(row.draft_year)) for row in donors.itertuples()]
+    forecasts = _forecast_map(forecast_keys)
+    season = data.bref_season().drop_duplicates(["bref_id", "season"]).set_index(["bref_id", "season"])
+
+    records = []
+    for target in targets.itertuples(index=False):
+        cohort, pick, age, bid = int(target.draft_year), int(target.draft_pick), float(target.draft_age), str(target.bref_id)
+        cand = donors[
+            donors["draft_year"].le(min(LIVE_SEASON - YEARS, cohort - YEARS))
+            & ((donors["draft_age"] - age).abs() <= AGE_TOL)
+            & ((donors["draft_pick"] - pick).abs() <= PICK_TOL)
+        ].copy()
+        if cand.empty:
+            continue
+        cand = cand.assign(_pick_diff=(cand["draft_pick"] - pick).abs(),
+                           _age_diff=(cand["draft_age"] - age).abs()).sort_values(
+                               ["_pick_diff", "_age_diff", "draft_year"]).head(N_ANALOGS)
+        analog_forecast = [forecasts.get((str(row.bref_id), int(row.draft_year))) for row in cand.itertuples()]
+        known_forecasts = [value for value in analog_forecast if value is not None and np.isfinite(value)]
+        target_forecast = float(np.median(known_forecasts)) if known_forecasts else None
+        matrix = np.full((len(cand), YEARS), data.REPLACEMENT_BPM, dtype=float)
+        for i, row in enumerate(cand.itertuples()):
+            analog_id, analog_year = str(row.bref_id), int(row.draft_year)
+            forecast = forecasts.get((analog_id, analog_year))
+            shift = target_forecast - forecast if target_forecast is not None and forecast is not None else 0.0
+            for k in range(YEARS):
+                key = (analog_id, analog_year + k)
+                if key in season.index:
+                    outcome = season.loc[key]
+                    if isinstance(outcome, pd.DataFrame):
+                        outcome = outcome.iloc[0]
+                    if pd.notna(outcome["mp"]) and float(outcome["mp"]) >= 250 and pd.notna(outcome["bpm"]):
+                        matrix[i, k] = float(outcome["bpm"])
+                matrix[i, k] += shift
+        for k in range(YEARS):
+            key = (bid, cohort + k)
+            actual = data.REPLACEMENT_BPM
+            if key in season.index:
+                outcome = season.loc[key]
+                if isinstance(outcome, pd.DataFrame):
+                    outcome = outcome.iloc[0]
+                if pd.notna(outcome["mp"]) and float(outcome["mp"]) >= 250 and pd.notna(outcome["bpm"]):
+                    actual = float(outcome["bpm"])
+            low, high = np.percentile(matrix[:, k], [10, 90])
+            records.append({"draft_year": cohort, "year": k + 1, "p10": float(low),
+                            "p90": float(high), "actual": float(actual)})
+    return pd.DataFrame(records, columns=["draft_year", "year", "p10", "p90", "actual"])
+
+
+def _eligible_calibration_rows(rows: pd.DataFrame, as_of_year: int, year: int) -> pd.DataFrame:
+    """Keep only horizon outcomes known at the requested date, from earlier cohorts."""
+    return rows[(rows["year"] == int(year))
+                & (rows["draft_year"] < int(as_of_year))
+                & (rows["draft_year"] + rows["year"] <= int(as_of_year))]
+
+
+@lru_cache(maxsize=32)
+def _cached_calibration_factors(as_of_year: int) -> tuple[float, ...]:
+    rows = _calibration_rows()
+    factors = []
+    for year in range(1, YEARS + 1):
+        eligible = _eligible_calibration_rows(rows, as_of_year, year)
+        try:
+            factor = conformal_widening_factor(eligible["p10"], eligible["p90"], eligible["actual"], coverage=0.80)
+        except ValueError:
+            factor = 1.0
+        factors.append(float(factor))
+    return tuple(factors)
+
+
+def calibrate_intervals(as_of_year: int | None = None) -> dict[int, float]:
+    """Return cached conformal widening factors for horizons 1 through 5.
+
+    Each horizon is fitted only from cohorts whose corresponding outcome was
+    available by `as_of_year`; no cohort from that year or later is used.
+    """
+    as_of = int(LIVE_SEASON if as_of_year is None else as_of_year)
+    return {year: factor for year, factor in enumerate(_cached_calibration_factors(as_of), start=1)}
+
+
+@lru_cache(maxsize=1)
 def _salary_share() -> dict[tuple[str, int], float]:
     mapping = data.bref_to_player_id()[["bref_id", "player_id"]]
     ps = data.player_seasons()[["player_id", "season", "salary_pct_cap"]].dropna(subset=["salary_pct_cap"])
@@ -154,7 +252,7 @@ def _m4_season_values(season: int) -> dict[tuple[int, int], float]:
             if np.isfinite(vi)}
 
 
-def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
+def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> dict:
     """Estimate five rookie seasons from 25 historical analogs and issue a TAKE verdict.
 
     `profile` is draft-day data: draft_pick, age, and any available combine attributes.
@@ -235,13 +333,6 @@ def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
     # use the same production/share formula, normalized to the league's historical median.
     for k in range(YEARS):
         p10, p50, p90 = np.percentile(shifted_bpm[:, k], [10, 50, 90])
-        interval_scale = float((profile or {}).get("interval_scale", 1.0))
-        if not np.isfinite(interval_scale) or interval_scale < 1.0:
-            raise ValueError("profile.interval_scale must be finite and >= 1")
-        if k == 2 and interval_scale > 1:
-            half = (p90 - p10) / 2
-            center = (p90 + p10) / 2
-            p10, p90 = center - interval_scale * half, center + interval_scale * half
         market_share = actual_share[:, k]
         fair_share_k = fair_shares[:, k]
         if not np.isfinite(fair_share_k).any():
@@ -280,3 +371,18 @@ def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
             "verdict": verdict,
             "analogs": [{"bref_id": str(bid), "draft_year": int(dy)}
                         for bid, dy in zip(cand["bref_id"], cand["draft_year"])]}
+
+
+def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
+    """Estimate five rookie seasons, applying date-safe interval calibration."""
+    result = _simulate_raw(player_id=player_id, profile=profile)
+    as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
+    factors = calibrate_intervals(as_of)
+    for year in result["years"]:
+        factor = factors[int(year["year"])]
+        if factor > 1.0:
+            center = (float(year["bpm_p10"]) + float(year["bpm_p90"])) / 2
+            half = (float(year["bpm_p90"]) - float(year["bpm_p10"])) / 2 * factor
+            year["bpm_p10"] = center - half
+            year["bpm_p90"] = center + half
+    return result
