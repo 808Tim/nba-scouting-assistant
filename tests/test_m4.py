@@ -54,3 +54,20 @@ def test_live_m4_uses_last_completed_season_for_m3_and_keeps_low_minutes_finite(
     assert len(table) == 3  # the 10-minute player is retained
     assert np.isfinite(table['vi']).all()
     assert table.loc[table.player_id.isin([1, 2]), 'vi'].median() == pytest.approx(1.0)
+
+
+def test_live_table_without_250_minute_cohort_stays_finite_and_median_one(monkeypatch):
+    seasons = _seasons()
+    seasons.loc[seasons.season.eq(LIVE_SEASON), 'min'] = [10.0, 20.0, 30.0]
+    monkeypatch.setattr(m4_value.data, 'player_seasons', lambda: seasons)
+    monkeypatch.setattr(m4_value.m2_potential, 'predict_frame', lambda rows: pd.DataFrame({
+        'bpm_t2': [2.0] * len(rows),
+    }))
+    monkeypatch.setattr(m4_value.m3_salary, 'predict_frame', lambda rows: pd.DataFrame({
+        'player_id': rows['player_id'], 'share_hat': [0.1] * len(rows),
+    }))
+
+    table = m4_value.value_table(LIVE_SEASON)
+
+    assert np.isfinite(table['vi']).all()
+    assert table['vi'].median() == pytest.approx(1.0)
