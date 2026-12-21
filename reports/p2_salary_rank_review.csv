@@ -1,21 +1,21 @@
-player,contract_id,sign_season,p2_ratio,p2_verdict,salary_rank_gap_ws_minus_pay,salary_rank_verdict
-LeBron James,2544_2021,2021,0.5384463105541264,overpaid,-0.07099342968049756,fair
-Stephen Curry,201939_2017,2017,0.512871984387097,overpaid,-0.18222927604862657,fair
-Kevin Durant,201142_2020,2020,0.5123899905803042,overpaid,-0.07967936373316369,fair
-James Harden,201935_2019,2019,0.7098474230157755,overpaid,-0.026147561696836852,fair
-Chris Paul,101108_2021,2021,0.7165928885949789,overpaid,-0.03945748081740693,fair
-Russell Westbrook,201566_2018,2018,0.30434271534089075,overpaid,-0.2581485398056339,overpaid
-Anthony Davis,203076_2020,2020,0.6625871803138692,overpaid,-0.07968451255515115,fair
-Kawhi Leonard,202695_2019,2019,0.8529354073963108,fair,0.0005172150181084745,fair
-Kyrie Irving,202681_2021,2021,0.2743715617656858,overpaid,-0.28739316239316237,overpaid
-Klay Thompson,202691_2021,2021,0.23651759312399562,overpaid,-0.3661499934601736,overpaid
-Draymond Green,203110_2020,2020,0.572281584343794,overpaid,-0.11321166978105886,fair
-Jimmy Butler,202710_2019,2019,0.904608738321305,fair,0.009629470160136266,fair
-Paul George,202331_2021,2021,0.2662100939984655,overpaid,-0.378981765397764,overpaid
-Carmelo Anthony,2546_2017,2017,0.3648356894230901,overpaid,-0.2416317991631799,overpaid
-Dwight Howard,2730_2018,2018,0.29419820578145556,overpaid,-0.335117773019272,overpaid
-Kobe Bryant,977_2014,2014,-0.0077662343700513,overpaid,-0.8975288104537344,overpaid
-Dirk Nowitzki,1717_2017,2017,1.3206248806381797,justified,-0.08247471172712859,fair
-Blake Griffin,201933_2018,2018,0.3097684003045006,overpaid,-0.4927942438849532,overpaid
-DeMarcus Cousins,202326_2018,2018,1.1767928231258222,fair,-0.03319057815845827,fair
-Damian Lillard,203081_2021,2021,0.5323352218290056,overpaid,-0.15209660520187243,fair
+player,contract_id,sign_season,p2_ratio,p2_verdict,salary_rank_gap_ws_minus_pay,salary_rank_verdict,manual_verdict,manual_reason,contract_type
+LeBron James,2544_2021,2021,0.5384463105541264,overpaid,-0.0709934296804975,fair,fair,"Elite production continued, though injuries shortened the later years.",max
+Stephen Curry,201939_2017,2017,0.512871984387097,overpaid,-0.1822292760486265,fair,justified,MVP level play and championships delivered exceptional value.,max
+Kevin Durant,201142_2020,2020,0.5123899905803042,overpaid,-0.0796793637331636,fair,justified,Elite scoring and playoff impact justified the deal despite missed time.,max
+James Harden,201935_2019,2019,0.7098474230157755,overpaid,-0.0261475616968368,fair,fair,"He produced at an elite level early, with value falling after the trade.",max
+Chris Paul,101108_2021,2021,0.7165928885949789,overpaid,-0.0394574808174069,fair,fair,"He raised the team level, while age and missed time limited later value.",max
+Russell Westbrook,201566_2018,2018,0.3043427153408907,overpaid,-0.2581485398056339,overpaid,overpaid,The fit and efficiency declined while the contract remained very large.,max
+Anthony Davis,203076_2020,2020,0.6625871803138692,overpaid,-0.0796845125551511,fair,fair,"He was dominant when available, but recurring absences reduced the return.",max
+Kawhi Leonard,202695_2019,2019,0.8529354073963108,fair,0.0005172150181084,fair,fair,"His postseason impact was strong, but availability was inconsistent.",max
+Kyrie Irving,202681_2021,2021,0.2743715617656858,overpaid,-0.2873931623931623,overpaid,fair,High-level play was offset by missed games and off-court absences.,max
+Klay Thompson,202691_2021,2021,0.2365175931239956,overpaid,-0.3661499934601736,overpaid,overpaid,Injuries and reduced mobility limited his production on a large deal.,max
+Draymond Green,203110_2020,2020,0.572281584343794,overpaid,-0.1132116697810588,fair,justified,His defense and playmaking supported multiple championship runs.,regular
+Jimmy Butler,202710_2019,2019,0.904608738321305,fair,0.0096294701601362,fair,justified,His leadership and playoff performance drove deep Miami runs.,max
+Paul George,202331_2021,2021,0.2662100939984655,overpaid,-0.378981765397764,overpaid,fair,"He provided star-level stretches, though injuries and playoff results tempered value.",max
+Carmelo Anthony,2546_2017,2017,0.3648356894230901,overpaid,-0.2416317991631799,overpaid,overpaid,His role and production fell well below star-contract expectations.,max
+Dwight Howard,2730_2018,2018,0.2941982057814555,overpaid,-0.335117773019272,overpaid,overpaid,Injuries and a short stint left little on-court return.,regular
+Kobe Bryant,977_2014,2014,-0.0077662343700513,overpaid,-0.8975288104537344,overpaid,overpaid,Injuries limited availability and production during the large deal.,max
+Dirk Nowitzki,1717_2017,2017,1.3206248806381795,justified,-0.0824747117271285,fair,justified,He remained productive on a reduced contract late in his career.,regular
+Blake Griffin,201933_2018,2018,0.3097684003045006,overpaid,-0.4927942438849532,overpaid,overpaid,Injuries and declining production undermined the remaining contract.,max
+DeMarcus Cousins,202326_2018,2018,1.1767928231258222,fair,-0.0331905781584582,fair,fair,The low-cost deal carried injury risk and yielded limited availability.,regular
+Damian Lillard,203081_2021,2021,0.5323352218290056,overpaid,-0.1520966052018724,fair,justified,He remained an elite scorer and primary creator through the reviewed period.,max
