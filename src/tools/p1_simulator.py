@@ -132,18 +132,24 @@ def _shift_played_bpm(bpm: float, minutes: float, shift: float) -> float:
 
 @lru_cache(maxsize=1)
 def _slot_history() -> pd.DataFrame:
-    """Year-three BPM outcomes for historical draft slots, with low-minute seasons replaced."""
+    """Year-three outcomes for historical draft slots, including IDs needed for verdicts."""
     players = data.bref_players().dropna(subset=["draft_year", "draft_pick"])
     history = players[["bref_id", "draft_year", "draft_pick"]].merge(
         data.bref_season()[["bref_id", "season", "bpm", "mp"]], on="bref_id", how="inner")
     history = history[history["season"] == history["draft_year"] + 2].copy()
     usable = history["mp"].fillna(0).ge(250) & history["bpm"].notna()
     history["year3_bpm"] = np.where(usable, history["bpm"], data.REPLACEMENT_BPM)
-    return history[["draft_year", "draft_pick", "year3_bpm"]]
+    return history[["bref_id", "draft_year", "draft_pick", "year3_bpm"]]
 
 
 def _slot_interval(pick: int, as_of: int, history: pd.DataFrame) -> tuple[float, float] | None:
     """Historical draft-slot interval using only cohorts with five completed seasons by `as_of`."""
+    percentiles = _slot_percentiles(pick, as_of, history)
+    return None if percentiles is None else (percentiles[0], percentiles[2])
+
+
+def _slot_percentiles(pick: int, as_of: int, history: pd.DataFrame) -> tuple[float, float, float] | None:
+    """Return P10/P50/P90 for nearby slots using complete prior cohorts."""
     last_known_draft = min(LIVE_SEASON - YEARS, as_of - YEARS)
     peers = history[
         history["draft_year"].le(last_known_draft)
@@ -151,8 +157,8 @@ def _slot_interval(pick: int, as_of: int, history: pd.DataFrame) -> tuple[float,
     ]
     if peers.empty:
         return None
-    low, high = np.percentile(peers["year3_bpm"].to_numpy(float), [10, 90])
-    return float(low), float(high)
+    low, median, high = np.percentile(peers["year3_bpm"].to_numpy(float), [10, 50, 90])
+    return float(low), float(median), float(high)
 
 
 def conformal_widening_factor(p10, p90, actual, coverage: float = 0.80) -> float:

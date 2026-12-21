@@ -6,6 +6,11 @@ ratio = sum_s WS_s * ($/WS)_s / sum_s salary_s over the contract's completed sea
 
 Completed seasons only contribute to the verdict. The in-progress season remains visible in
 the season details but is excluded from the ratio because its win shares are incomplete.
+
+The 20-contract manual review found 14/16 max deals below the default 0.8 threshold,
+versus 2/4 regular deals. This small, selected sample suggests the ratio may penalize
+max contracts disproportionately; the specification's formula and 0.8/1.2 thresholds
+remain the default pending broader validation.
 """
 from __future__ import annotations
 
@@ -51,6 +56,8 @@ def check_contract(player_id: int, contract_id: str | int | None = None) -> dict
     {"contract_id", "sign_season", "type", "ratio" (None if no completed season),
      "verdict": "justified" | "fair" | "overpaid" | "not enough data",
      "seasons": [{"season", "salary", "ws", "bpm"}], "fair_share": M3 share from sign_season-1 or None}
+
+    Deviation from the brief: `contract_id` is returned as `str` (for example, "2544_2021").
     """
     k = _pick_contract(player_id, contract_id)
     first, last = int(k["sign_season"]), int(k["sign_season"]) + int(k["years"]) - 1
