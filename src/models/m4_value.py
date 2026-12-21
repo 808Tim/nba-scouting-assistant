@@ -68,9 +68,7 @@ def value_table(season: int) -> pd.DataFrame:
     raw = (y - data.REPLACEMENT_BPM) * min_pct / share
     raw = np.where(np.isfinite(raw), raw, 0.0)
     reference = raw[pd.to_numeric(rows["min"], errors="coerce").fillna(0).to_numpy(float) >= MIN_MINUTES]
-    if not reference.size:
-        reference = raw
-    median = float(np.median(reference))
+    median = float(np.median(reference)) if reference.size else 0.0
     if median > 1e-12:
         vi = raw / median
     else:
