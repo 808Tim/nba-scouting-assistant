@@ -11,6 +11,20 @@ venv\Scripts\python -m pip install -e .
 venv\Scripts\python -m pytest
 ```
 
+### Build model artifacts
+
+Model artifacts are stored in `artifacts/`, which is intentionally not tracked in git. Build them in this order:
+
+```python
+from src.models import m1_similarity, m2_potential, m3_salary
+
+m1_similarity.train()
+m2_potential.train()
+m3_salary.train()
+```
+
+M2 also trains automatically on first use when its artifacts are missing; this can take several minutes. Running the steps above builds dependencies explicitly and avoids that surprise during first model use.
+
 ## Data
 
 The repository contains the processed tables, so models can be built right after cloning:

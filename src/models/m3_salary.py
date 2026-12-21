@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import inspect
+import time
 from functools import lru_cache
 
 import numpy as np
@@ -117,47 +119,82 @@ def _model_frame(df: pd.DataFrame) -> pd.DataFrame:
     return x[FEATURES]
 
 
-def _candidate_specs() -> list[tuple[str, dict]]:
-    """Compact search across the assignment's model families and regularization ranges."""
-    specs = [("ridge", {"alpha": a}) for a in (0.1, 10.0, 1000.0)]
-    specs += [("random_forest", p) for p in (
-        {"n_estimators": 300, "max_depth": 4, "min_samples_leaf": 30, "max_features": 0.7},
-        {"n_estimators": 500, "max_depth": 8, "min_samples_leaf": 15, "max_features": 0.7},
-        {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 5, "max_features": 0.9},
-    )]
+def _candidate_specs(seed: int = 3234, draws: int = 15) -> list[tuple[str, dict]]:
+    """Seeded random search with `draws` settings per available model family."""
+    rng = np.random.default_rng(seed)
+    specs = [("ridge", {"alpha": float(10 ** rng.uniform(-3, 3))}) for _ in range(draws)]
+    specs += [("random_forest", {
+        "n_estimators": int(rng.integers(300, 801)),
+        "max_depth": int(rng.integers(4, 17)),
+        "min_samples_leaf": int(rng.integers(5, 51)),
+        "max_features": float(rng.uniform(0.3, 1.0)),
+    }) for _ in range(draws)]
     try:
         import lightgbm  # noqa: F401
-        specs += [("lightgbm", p) for p in (
-            {"n_estimators": 250, "learning_rate": 0.03, "num_leaves": 15, "max_depth": 4, "min_child_samples": 20},
-            {"n_estimators": 250, "learning_rate": 0.05, "num_leaves": 31, "max_depth": 6, "min_child_samples": 40},
-        )]
+        specs += [("lightgbm", {
+            "n_estimators": 800,
+            "learning_rate": float(10 ** rng.uniform(-2, -1)),
+            "num_leaves": int(rng.integers(15, 64)),
+            "max_depth": int(rng.integers(3, 9)),
+            "min_child_samples": int(rng.integers(10, 101)),
+            "subsample": float(rng.uniform(0.6, 1.0)),
+            "colsample_bytree": float(rng.uniform(0.6, 1.0)),
+        }) for _ in range(draws)]
     except ImportError:
         pass
     try:
         import xgboost  # noqa: F401
-        specs += [("xgboost", p) for p in (
-            {"n_estimators": 250, "learning_rate": 0.03, "max_depth": 3, "min_child_weight": 15},
-            {"n_estimators": 250, "learning_rate": 0.05, "max_depth": 5, "min_child_weight": 30},
-        )]
+        specs += [("xgboost", {
+            "n_estimators": 800,
+            "learning_rate": float(10 ** rng.uniform(-2, -1)),
+            "max_leaves": int(rng.integers(15, 64)),
+            "max_depth": int(rng.integers(3, 9)),
+            "min_child_weight": int(rng.integers(10, 101)),
+            "subsample": float(rng.uniform(0.6, 1.0)),
+            "colsample_bytree": float(rng.uniform(0.6, 1.0)),
+            "grow_policy": "lossguide",
+            "tree_method": "hist",
+        }) for _ in range(draws)]
     except ImportError:
         pass
     return specs
 
 
-def _make_model(name: str, params: dict, seed: int = 3234) -> object:
-    prep = SimpleImputer(strategy="median", add_indicator=True)
+def _active_features(frame: pd.DataFrame) -> list[str]:
+    """Drop unavailable columns, including the cold-start t2/delta block."""
+    features = list(FEATURES)
+    t2_features = [col for col in features if col.startswith("t2_")]
+    if frame[t2_features].isna().all().all():
+        features = [col for col in features if not col.startswith("t2_") and not col.startswith("delta_")]
+    return [col for col in features if frame[col].notna().any()]
+
+
+def _make_estimator(name: str, params: dict, seed: int = 3234, early_stopping: bool = False) -> object:
+    params = dict(params)
     if name == "ridge":
-        return make_pipeline(prep, StandardScaler(), Ridge(**params))
+        return Ridge(**params)
     if name == "random_forest":
-        return make_pipeline(prep, RandomForestRegressor(**params, random_state=seed, n_jobs=1))
+        return RandomForestRegressor(**params, random_state=seed, n_jobs=1)
     if name == "lightgbm":
         from lightgbm import LGBMRegressor
-        return make_pipeline(prep, LGBMRegressor(**params, reg_lambda=5.0, verbosity=-1, random_state=seed))
+        return LGBMRegressor(**params, reg_lambda=5.0, verbosity=-1, random_state=seed,
+                             n_jobs=1, subsample_freq=1)
     if name == "xgboost":
         from xgboost import XGBRegressor
-        return make_pipeline(prep, XGBRegressor(**params, subsample=0.8, colsample_bytree=0.8,
-            reg_lambda=5.0, objective="reg:squarederror", n_jobs=1, random_state=seed))
+        options = {**params, "reg_lambda": 5.0, "objective": "reg:squarederror",
+                   "eval_metric": "mae", "n_jobs": 1, "random_state": seed, "verbosity": 0}
+        if early_stopping:
+            options["early_stopping_rounds"] = 30
+        return XGBRegressor(**options)
     raise ValueError(f"unknown M3 estimator: {name}")
+
+
+def _make_model(name: str, params: dict, seed: int = 3234) -> object:
+    prep = SimpleImputer(strategy="median", add_indicator=True)
+    estimator = _make_estimator(name, params, seed)
+    if name == "ridge":
+        return make_pipeline(prep, StandardScaler(), estimator)
+    return make_pipeline(prep, estimator)
 
 
 def _baseline() -> object:
@@ -168,96 +205,166 @@ def _metrics(y: np.ndarray, pred: np.ndarray) -> dict[str, float]:
     return {"mae": float(mean_absolute_error(y, pred)), "r2": float(r2_score(y, pred))}
 
 
+def _cv_fold_predict(name: str, params: dict, fit: pd.DataFrame, holdout: pd.DataFrame,
+                     seed: int = 3234) -> tuple[np.ndarray, int | None]:
+    """Use a time-ordered inner stop season for boosting, then refit the outer fold."""
+    features = _active_features(fit)
+    effective = dict(params)
+    best_iteration = None
+    if name in {"lightgbm", "xgboost"}:
+        seasons = np.sort(fit["sign_season"].astype(int).unique())
+        if len(seasons) >= 3:
+            inner_season = int(seasons[-1])
+            inner_train = fit[fit["sign_season"] < inner_season]
+            inner_val = fit[fit["sign_season"] == inner_season]
+            inner_features = _active_features(inner_train)
+            if not inner_train.empty and not inner_val.empty and inner_features:
+                imputer = SimpleImputer(strategy="median", add_indicator=True)
+                x_fit = imputer.fit_transform(inner_train[inner_features])
+                x_val = imputer.transform(inner_val[inner_features])
+                estimator = _make_estimator(name, params, seed, early_stopping=True)
+                if name == "lightgbm":
+                    from lightgbm import early_stopping
+                    y_inner_val = inner_val["share"].to_numpy(float)
+                    fit_kwargs = {"eval_metric": "l1", "callbacks": [early_stopping(30, verbose=False)]}
+                    if "eval_X" in inspect.signature(estimator.fit).parameters:
+                        fit_kwargs.update(eval_X=x_val, eval_y=y_inner_val)
+                    else:
+                        fit_kwargs["eval_set"] = [(x_val, y_inner_val)]
+                    estimator.fit(x_fit, inner_train["share"].to_numpy(float), **fit_kwargs)
+                    best_iteration = int(estimator.best_iteration_ or params["n_estimators"])
+                else:
+                    estimator.fit(x_fit, inner_train["share"].to_numpy(float),
+                                  eval_set=[(x_val, inner_val["share"].to_numpy(float))], verbose=False)
+                    best_iteration = int(getattr(estimator, "best_iteration", params["n_estimators"] - 1)) + 1
+        if best_iteration is None:
+            best_iteration = int(params["n_estimators"])
+        effective["n_estimators"] = max(1, best_iteration)
+    model = _make_model(name, effective, seed)
+    model.fit(fit[features], fit["share"].to_numpy(float))
+    return np.clip(model.predict(holdout[features]), *SHARE_CLIP), best_iteration
+
+
 def train() -> str:
-    """Tune by expanding CV, select by validation, then save a versioned M3 artifact."""
+    """Seeded train-only search, same-row validation policy choice, then final refit."""
+    started = time.perf_counter()
     frame = _contract_frame(include_flagged=True)
-    masks = {part: frame["sign_season"].between(*map(int, SEASONS["splits"]["m3"][part]))
-             for part in ("train", "val", "test")}
-    train_df, val_df = frame[masks["train"]], frame[masks["val"]]
+    train_lo, train_hi = map(int, SEASONS["splits"]["m3"]["train"])
+    val_lo, val_hi = map(int, SEASONS["splits"]["m3"]["val"])
+    # Keep validation for selection, and remove test seasons from the training procedure entirely.
+    frame = frame[frame["sign_season"].between(train_lo, val_hi)]
+    train_df = frame[frame["sign_season"].between(train_lo, train_hi)]
+    val_df = frame[frame["sign_season"].between(val_lo, val_hi)]
     if train_df.empty or val_df.empty:
         raise ValueError("M3 needs non-empty train and validation contract rows")
-    baseline = _baseline().fit(train_df[["t1_ppg"]], train_df["share"].to_numpy(float))
-    baseline_all = _metrics(val_df["share"].to_numpy(float), baseline.predict(val_df[["t1_ppg"]]))
 
-    # Check the assignment's flag policy on validation only. Keep flags when they
-    # improve validation error; final test rows are never used for this decision.
-    policies = [(True, train_df)]
     clean_train = train_df[~train_df["forced_split"].astype(bool) & ~train_df["after_gap"].astype(bool)]
+    policies = [(True, train_df)]
     if len(clean_train) >= 100:
         policies.append((False, clean_train))
-    specs = _candidate_specs()
-    cv_scores: dict[tuple[bool, str, str], tuple[float, dict]] = {}
+    specs = _candidate_specs(seed=3234, draws=15)
+    families = list(dict.fromkeys(name for name, _ in specs))
     cv_report = []
+    family_winners: dict[tuple[bool, str], dict] = {}
+
+    # The same 15 sampled settings per family are evaluated under both flag policies.
     for keep_flags, policy_df in policies:
         folds = list(expanding_cv(policy_df, "m3"))
         if not folds:
             raise ValueError("M3 expanding CV produced no folds; check the m3 train season range")
-        for name, params in specs:
-            fold_mae = []
-            for fit_idx, val_idx in folds:
-                fit, holdout = policy_df.iloc[fit_idx], policy_df.iloc[val_idx]
-                model = _make_model(name, params)
-                model.fit(fit[FEATURES], fit["share"].to_numpy(float))
-                pred = np.clip(model.predict(holdout[FEATURES]), *SHARE_CLIP)
-                fold_mae.append(float(mean_absolute_error(holdout["share"], pred)))
-            mean_mae = float(np.mean(fold_mae))
-            key = (keep_flags, name, repr(sorted(params.items())))
-            cv_scores[key] = (mean_mae, params)
-            cv_report.append({"keep_flags": keep_flags, "model": name, "params": params,
-                              "mean_mae": mean_mae, "fold_mae": fold_mae})
+        for name in families:
+            family_specs = [(family, params) for family, params in specs if family == name]
+            best = None
+            for _, params in family_specs:
+                fold_mae, fold_iterations = [], []
+                for fit_idx, holdout_idx in folds:
+                    fit, holdout = policy_df.iloc[fit_idx], policy_df.iloc[holdout_idx]
+                    pred, iterations = _cv_fold_predict(name, params, fit, holdout)
+                    fold_mae.append(float(mean_absolute_error(holdout["share"], pred)))
+                    if iterations is not None:
+                        fold_iterations.append(int(iterations))
+                mean_mae = float(np.mean(fold_mae))
+                row = {"keep_flags": keep_flags, "model": name, "params": params,
+                       "mean_mae": mean_mae, "fold_mae": fold_mae,
+                       "best_iterations": fold_iterations}
+                cv_report.append(row)
+                if best is None or mean_mae < best["mean_mae"]:
+                    best = {"params": params, "mean_mae": mean_mae,
+                            "best_iterations": fold_iterations}
+            family_winners[(keep_flags, name)] = best
 
-    best = None
-    all_scores: dict[str, dict] = {}
-    for keep_flags, fit_df in policies:
-        eval_df = val_df if keep_flags else val_df[
-            ~val_df["forced_split"].astype(bool) & ~val_df["after_gap"].astype(bool)]
-        if eval_df.empty:
-            continue
-        for name, params in specs:
-            cv_mae = cv_scores[(keep_flags, name, repr(sorted(params.items())))][0]
-            family = [v[0] for k, v in cv_scores.items() if k[0] == keep_flags and k[1] == name]
-            if cv_mae > min(family):
-                continue
-            estimator = _make_model(name, params)
-            estimator.fit(fit_df[FEATURES], fit_df["share"].to_numpy(float))
-            pred = np.clip(estimator.predict(eval_df[FEATURES]), *SHARE_CLIP)
-            score = _metrics(eval_df["share"].to_numpy(float), pred)
-            score["cv_mae"] = cv_mae
-            key = f"{name}_{'with' if keep_flags else 'without'}_flags"
-            all_scores[key] = score
-            if name != "ridge" and (best is None or score["mae"] < best["score"]["mae"]):
-                best = {"name": name, "params": params, "keep_flags": keep_flags,
-                        "score": score, "eval_rows": len(eval_df), "eval_df": eval_df,
-                        "validation_pred": pred}
-    if best is None:
-        raise RuntimeError("No tree model available for M3")
-    eval_df = best["eval_df"]
-    baseline_train = train_df if best["keep_flags"] else clean_train
-    baseline = _baseline().fit(baseline_train[["t1_ppg"]], baseline_train["share"].to_numpy(float))
-    baseline_eval = _metrics(eval_df["share"].to_numpy(float), baseline.predict(eval_df[["t1_ppg"]]))
-    if best["score"]["mae"] >= baseline_eval["mae"]:
-        raise ValueError(f"No tree candidate beats the PPG baseline on validation: {best['score']} vs {baseline_eval}")
+    baseline_all = _baseline().fit(train_df[["t1_ppg"]], train_df["share"].to_numpy(float))
+    baseline_all_metrics = _metrics(val_df["share"].to_numpy(float),
+                                    np.clip(baseline_all.predict(val_df[["t1_ppg"]]), *SHARE_CLIP))
+    baseline_by_policy = {}
+    candidates = []
+    for keep_flags, policy_train in policies:
+        baseline = _baseline().fit(policy_train[["t1_ppg"]], policy_train["share"].to_numpy(float))
+        baseline_by_policy[keep_flags] = _metrics(
+            val_df["share"].to_numpy(float), np.clip(baseline.predict(val_df[["t1_ppg"]]), *SHARE_CLIP))
+        features = _active_features(policy_train)
+        for name in families:
+            winner = family_winners[(keep_flags, name)]
+            params = dict(winner["params"])
+            effective_params = dict(params)
+            if name in {"lightgbm", "xgboost"} and winner["best_iterations"]:
+                effective_params["n_estimators"] = max(1, int(np.median(winner["best_iterations"])))
+            model = _make_model(name, effective_params)
+            model.fit(policy_train[features], policy_train["share"].to_numpy(float))
+            prediction = np.clip(model.predict(val_df[features]), *SHARE_CLIP)
+            score = _metrics(val_df["share"].to_numpy(float), prediction)
+            score.update({"cv_mae": winner["mean_mae"], "keep_flags": keep_flags,
+                          "params": effective_params, "features": features})
+            candidates.append({"model": name, "params": effective_params, "score": score,
+                               "keep_flags": keep_flags, "fit_df": policy_train,
+                               "prediction": prediction, "cv": winner})
 
-    final_train = train_df if best["keep_flags"] else clean_train
-    final_model = _make_model(best["name"], best["params"])
-    # Refit on train + validation after all model/policy choices are fixed.
-    fit_df = pd.concat([final_train, val_df if best["keep_flags"] else val_df[
-        ~val_df["forced_split"].astype(bool) & ~val_df["after_gap"].astype(bool)]], ignore_index=True)
-    final_model.fit(fit_df[FEATURES], fit_df["share"].to_numpy(float))
-    metrics = {"model": best["name"], "flags": "kept" if best["keep_flags"] else "dropped",
+    trees = [candidate for candidate in candidates if candidate["model"] != "ridge"]
+    best = min(trees, key=lambda candidate: candidate["score"]["mae"])
+    baseline_selected = baseline_by_policy[best["keep_flags"]]
+    if best["score"]["mae"] >= baseline_selected["mae"]:
+        raise ValueError(f"No tree model beats the PPG baseline on the common validation rows: "
+                         f"{best['score']} vs {baseline_selected}")
+
+    selected_val = val_df if best["keep_flags"] else val_df[
+        ~val_df["forced_split"].astype(bool) & ~val_df["after_gap"].astype(bool)]
+    final_fit = pd.concat([best["fit_df"], selected_val], ignore_index=True)
+    final_features = _active_features(final_fit)
+    final_model = _make_model(best["model"], best["params"])
+    final_model.fit(final_fit[final_features], final_fit["share"].to_numpy(float))
+
+    all_scores = {}
+    for candidate in candidates:
+        key = f"{candidate['model']}_{'with' if candidate['keep_flags'] else 'without'}_flags"
+        all_scores[key] = {k: v for k, v in candidate["score"].items()
+                           if k in {"mae", "r2", "cv_mae", "keep_flags", "params", "features"}}
+    runtime = float(time.perf_counter() - started)
+    metrics = {"model": best["model"], "flags": "kept" if best["keep_flags"] else "dropped",
                "validation_mae": best["score"]["mae"], "validation_r2": best["score"]["r2"],
-               "baseline_validation_mae": baseline_eval["mae"], "baseline_validation_r2": baseline_eval["r2"],
-               "baseline_validation_all_rows": baseline_all,
-               "candidate_validation": all_scores, "train_rows": int(len(final_train)),
-               "validation_rows": int(best["eval_rows"]), "features": FEATURES,
-               "selected_params": best["params"], "expanding_cv_candidates": cv_report,
-               "validation_actual": eval_df["share"].astype(float).tolist(),
-               "validation_prediction": np.asarray(best["validation_pred"], dtype=float).tolist()}
+               "baseline_validation_mae": baseline_selected["mae"],
+               "baseline_validation_r2": baseline_selected["r2"],
+               "baseline_validation_all_rows": baseline_all_metrics,
+               "baseline_validation_selected_policy": baseline_selected,
+               "candidate_validation": all_scores, "train_rows": int(len(best["fit_df"])),
+               "validation_rows": int(len(val_df)), "features": final_features,
+               "selected_params": best["params"], "search_draws_per_family": 15,
+               "expanding_cv_candidates": cv_report, "train_runtime_seconds": runtime,
+               "validation_actual": val_df["share"].astype(float).tolist(),
+               "validation_prediction": np.asarray(best["prediction"], dtype=float).tolist()}
+    flags_label = "kept" if best["keep_flags"] else "dropped"
+    cold_start = not any(col.startswith("t2_") for col in final_features)
     card = ("# M3 salary model\n\n"
-            f"Selected `{best['name']}` ({best['params']}) with flags {'kept' if best['keep_flags'] else 'excluded'} by validation MAE.\n\n"
-            f"Validation MAE: {best['score']['mae']:.5f} cap share; PPG Ridge baseline: {baseline_eval['mae']:.5f}.\n"
-            "Features use the two seasons before contract signing. The test split is reserved for final evaluation.\n")
-    payload = {"estimator": final_model, "features": FEATURES, "model_name": best["name"]}
+            f"Selected `{best['model']}` ({best['params']}); flag policy: {flags_label}. "
+            f"Both flag policies were scored on the same {len(val_df)} validation rows.\n\n"
+            f"Validation MAE/R2: {best['score']['mae']:.5f} / {best['score']['r2']:.5f}; "
+            f"PPG baseline under selected policy: {baseline_selected['mae']:.5f} / {baseline_selected['r2']:.5f}. "
+            f"All-flags PPG baseline: {baseline_all_metrics['mae']:.5f} / {baseline_all_metrics['r2']:.5f}.\n\n"
+            "Search used 15 seeded random draws per family and expanding-window folds in training seasons only. "
+            "LightGBM/XGBoost early stopping used the latest season of each training fold as an inner time-ordered holdout. "
+            f"Training runtime: {runtime:.1f} seconds.\n\n"
+            f"Cold-start feature fallback used: {'yes' if cold_start else 'no'}. "
+            "Features use only seasons before contract signing. M3 test seasons were excluded from every choice.\n")
+    payload = {"estimator": final_model, "features": final_features, "model_name": best["model"]}
     version = registry.save("m3", payload, metrics, card, compare="validation_mae")
     _loaded.cache_clear()
     return version
