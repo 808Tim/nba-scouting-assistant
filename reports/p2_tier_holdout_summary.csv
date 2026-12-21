@@ -1,0 +1,4 @@
+model,scored_contracts,hit_rate,max_contracts_scored,max_contract_overpaid_share
+spec P2,438,0.6095890410958904,67,0.7910447761194029
+tier-adjusted P2,438,0.723744292237443,67,0.3283582089552239
+salary-rank baseline,438,0.4497716894977169,67,0.29850746268656714
