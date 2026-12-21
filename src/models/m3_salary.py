@@ -1,6 +1,7 @@
 """M3: estimate first-year market-contract salary as a share of the cap (T4.2)."""
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 
 import numpy as np
@@ -19,6 +20,7 @@ from src.splits import expanding_cv
 
 IS_STUB = False
 SHARE_CLIP = (0.001, 0.55)
+logger = logging.getLogger(__name__)
 
 # Each contract is represented only by information available before it was signed.
 BASE_FEATURES = [
@@ -267,9 +269,11 @@ def _loaded() -> dict:
         return registry.load("m3")
     except FileNotFoundError:
         # A usable baseline before train() is run; training replaces it with M3.
-        return {"estimator": _baseline().fit(
-            _contract_frame().loc[lambda d: d["sign_season"].between(*map(int, SEASONS["splits"]["m3"]["train"]))][["t1_ppg"]],
-            _contract_frame().loc[lambda d: d["sign_season"].between(*map(int, SEASONS["splits"]["m3"]["train"]))]["share"].to_numpy(float)),
+        logger.warning("M3 artifact is missing; using the PPG salary baseline until the M3 model is trained.")
+        training = _contract_frame().loc[
+            lambda d: d["sign_season"].between(*map(int, SEASONS["splits"]["m3"]["train"]))
+        ]
+        return {"estimator": _baseline().fit(training[["t1_ppg"]], training["share"].to_numpy(float)),
             "features": ["t1_ppg"], "model_name": "ppg_baseline"}
 
 
@@ -289,8 +293,6 @@ def predict_frame(df: pd.DataFrame) -> pd.DataFrame:
     """Batch salary-share predictions for player-seasons rows."""
     payload = _loaded()
     x = _model_frame(df)
-    if payload["features"] == ["t1_ppg"]:
-        x = x.rename(columns={"t1_ppg": "ppg"})
     share = np.clip(payload["estimator"].predict(x[payload["features"]]), *SHARE_CLIP)
     return pd.DataFrame({"player_id": df["player_id"].to_numpy(), "season": df["season"].to_numpy(),
                          "share_hat": share}, index=df.index)
