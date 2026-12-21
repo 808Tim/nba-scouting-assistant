@@ -1,8 +1,8 @@
 # P2 contract review
 
-The 20 labels in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) are my manual review of public contract outcomes. They are subjective review labels, not ground truth. A short rationale is included for each contract.
+The 20 `manual_verdict` and `manual_reason` entries in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) are AI-generated first-draft suggestions, not a completed human review or ground truth. The project owner must review and edit these labels before submission. A short rationale is included for each contract. The notebook reads the labels from the CSV and recomputes the hit rates after edits; the figures below still use the current draft labels.
 
-Against these manual labels, the **spec ratio verdict** matched 9 of 20 contracts (45.0%). The salary-rank baseline matched 12 of 20 (60.0%). This is a small, hand-selected set of well-known deals, so these hit rates are descriptive rather than a general performance estimate. Since the time-split evaluation below favored tier-adjusted verdicts, `check_contract` now keeps the spec ratio in `ratio` and returns the tier-adjusted verdict in `verdict`; `p2_default_verdict` in the CSV records that product result.
+Against the current AI-generated draft labels, the **spec ratio verdict** matched 9 of 20 contracts (45.0%). The salary-rank baseline matched 12 of 20 (60.0%). This is a small, hand-selected set of well-known deals, so these hit rates are descriptive rather than a general performance estimate. Since the time-split evaluation below favored tier-adjusted verdicts, `check_contract` now keeps the spec ratio in `ratio` and returns the tier-adjusted verdict in `verdict`; `p2_default_verdict` in the CSV records that product result.
 
 ## Max-contract ratio check
 

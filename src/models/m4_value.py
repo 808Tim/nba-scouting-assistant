@@ -4,10 +4,11 @@ VI = (y_hat_t2 + 2.0) * min_pct / s_hat; age > 25: current BPM replaces the fore
 rescaled so the league median of the season = 1.0 (methodology formula 4). The live
 season's M3 salary-share predictions use the last completed season's rows, treating
 live players as next off-season inputs so partial-season totals do not depress shares.
-The normalization median uses players with at least 250 minutes; lower-minute live
-players remain in the table and receive finite VI values. When the reference cohort's
-raw VI median is non-positive, the season is degenerate and the module returns VI=1
-for every included player so the league median invariant still holds.
+Completed seasons use a 250-minute floor. The live floor is max(100, 250 * max league
+games played / 82). The league median = 1.0 holds for eligible players (at or above
+the floor); lower-minute players remain in the table with finite VI values. When the
+eligible cohort's raw VI median is non-positive, the season is degenerate and M4 returns
+VI=1 for every included player so the eligible-player median invariant still holds.
 
 M4 combines the M2 projection with M3's estimated salary share. Missing model inputs are
 handled at replacement level / zero playing time so eligible rows always receive a finite VI.
@@ -23,13 +24,26 @@ from src.models import m2_potential, m3_salary
 
 IS_STUB = False
 MIN_MINUTES = 250
+LIVE_MIN_MINUTES = 100
+SCHEDULE_GAMES = 82
 AGE_FORECAST_MAX = 25
+
+
+def _minutes_floor(season: int, ps: pd.DataFrame) -> float:
+    """Use 250 minutes completed, prorated to games played in the live season."""
+    if int(season) != LIVE_SEASON:
+        return float(MIN_MINUTES)
+    live = ps[ps["season"] == season]
+    games = pd.to_numeric(live.get("gp", pd.Series(dtype=float)), errors="coerce").max()
+    fraction_played = float(np.clip(games / SCHEDULE_GAMES, 0.0, 1.0)) if pd.notna(games) else 0.0
+    return max(float(LIVE_MIN_MINUTES), MIN_MINUTES * fraction_played)
 
 
 def value_table(season: int) -> pd.DataFrame:
     """Return a finite, median-normalized VI for eligible players in a season."""
     ps = data.player_seasons()
-    rows = ps[(ps["season"] == season) & (ps["min"] >= MIN_MINUTES)].copy()
+    floor = _minutes_floor(season, ps)
+    rows = ps[(ps["season"] == season) & (ps["min"] >= floor)].copy()
     if int(season) == LIVE_SEASON:  # live season: minutes so far, keep everyone who played
         rows = ps[(ps["season"] == season) & (ps["min"] > 0)].copy()
     if rows.empty:
@@ -67,7 +81,7 @@ def value_table(season: int) -> pd.DataFrame:
 
     raw = (y - data.REPLACEMENT_BPM) * min_pct / share
     raw = np.where(np.isfinite(raw), raw, 0.0)
-    reference = raw[pd.to_numeric(rows["min"], errors="coerce").fillna(0).to_numpy(float) >= MIN_MINUTES]
+    reference = raw[pd.to_numeric(rows["min"], errors="coerce").fillna(0).to_numpy(float) >= floor]
     median = float(np.median(reference)) if reference.size else 0.0
     if median > 1e-12:
         vi = raw / median
