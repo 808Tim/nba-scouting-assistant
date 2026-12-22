@@ -1,0 +1,36 @@
+{
+ "version": "20261222-183354-315490",
+ "model": "xgboost",
+ "flags": "kept",
+ "test_seasons": [
+  2023,
+  2025
+ ],
+ "n_contracts": 255,
+ "n_players": 217,
+ "baseline_fit_rows": 745,
+ "mae_model_pct": 3.140760689716872,
+ "mae_baseline_pct": 3.7983217945039573,
+ "r2_model": 0.8079467415809631,
+ "r2_baseline": 0.7182217869184175,
+ "gain_pct": 0.6575611047870851,
+ "gain_ci_pct": [
+  0.32557109267797096,
+  0.9710630605630682
+ ],
+ "validation_mae_pct": 3.234366327524185,
+ "validation_baseline_mae_pct": 3.8569693263663307,
+ "validation_r2": 0.8022627234458923,
+ "by_type": {
+  "max": {
+   "n": 37,
+   "mae_model_pct": 5.244745771617029,
+   "mae_baseline_pct": 6.159987127269375
+  },
+  "regular": {
+   "n": 218,
+   "mae_model_pct": 2.783662304256753,
+   "mae_baseline_pct": 3.3974886875667067
+  }
+ }
+}

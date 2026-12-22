@@ -2,7 +2,7 @@
 
 The 20 `manual_verdict` and `manual_reason` entries in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) are AI-generated first-draft suggestions, not a completed human review or ground truth. The project owner must review and edit these labels before submission. The notebook reads the labels from the CSV and recomputes the manual-review hit rates after edits; the figures below still use the current draft labels.
 
-Against the current AI-generated draft labels, the **spec ratio verdict** matched 9 of 20 contracts (45.0%). The salary-rank baseline matched 12 of 20 (60.0%). This small, hand-selected set is descriptive and is not used to select the product default.
+Against the current AI-generated draft labels (9 fair, 7 overpaid, 4 justified), the **spec ratio verdict**, which is also the served default verdict, matched **10 of 20** contracts (50.0%). The **salary-rank baseline** matched **15 of 20** (75.0%). Always predicting `fair` would match 9 of 20 (45.0%). These counts were recomputed from the CSV in December 2026. The set is small and hand-picked, so it only describes these examples. It was not used to choose the product default.
 
 ## Max-contract ratio check
 

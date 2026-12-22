@@ -118,15 +118,16 @@ def test_non_played_season_stays_at_replacement_despite_shift():
 
 
 def test_slot_history_keeps_no_year_three_row_as_replacement(monkeypatch):
-    players = pd.DataFrame({
-        "bref_id": ["recorded-low-minutes", "no-year-three-row"],
-        "draft_year": [2010, 2010], "draft_pick": [3, 4],
+    draft = pd.DataFrame({
+        "draft_year": [2010, 2010, 2010], "pick": [3, 4, 5], "person_id": [11, 12, 13],
+        "name": ["a", "b", "c"], "bref_id": ["recorded-low-minutes", "no-year-three-row", None],
+        "played": [True, True, False],
     })
     seasons = pd.DataFrame({
         "bref_id": ["recorded-low-minutes", "no-year-three-row"],
         "season": [2012, 2011], "bpm": [5.0, 9.0], "mp": [100.0, 500.0],
     })
-    monkeypatch.setattr(p1_simulator.data, "bref_players", lambda: players)
+    monkeypatch.setattr(p1_simulator.career_forecast, "draft_list", lambda: draft)
     monkeypatch.setattr(p1_simulator.data, "bref_season", lambda: seasons)
     p1_simulator._slot_history.cache_clear()
 
@@ -135,32 +136,35 @@ def test_slot_history_keeps_no_year_three_row_as_replacement(monkeypatch):
     finally:
         p1_simulator._slot_history.cache_clear()
 
-    assert set(history.index) == {"recorded-low-minutes", "no-year-three-row"}
+    assert set(history.index) == {"recorded-low-minutes", "no-year-three-row", "nba_13"}
     assert history.loc["recorded-low-minutes", "year3_row_exists"]
     assert history.loc["recorded-low-minutes", "year3_bpm"] == p1_simulator.data.REPLACEMENT_BPM
-    assert not history.loc["no-year-three-row", "year3_row_exists"]
-    assert history.loc["no-year-three-row", "year3_bpm"] == p1_simulator.data.REPLACEMENT_BPM
-    assert history.loc["no-year-three-row", "year3_minutes"] == 0.0
+    for bust in ("no-year-three-row", "nba_13"):  # no year-3 row, or never played in the NBA at all
+        assert not history.loc[bust, "year3_row_exists"]
+        assert history.loc[bust, "year3_bpm"] == p1_simulator.data.REPLACEMENT_BPM
+        assert history.loc[bust, "year3_minutes"] == 0.0
 
 
 def test_slot_peers_include_all_known_year_three_draftees_only(monkeypatch):
     history = pd.DataFrame({
-        "bref_id": ["old", "bust", "last-known", "unknown", "wrong-pick"],
-        "draft_year": [2010, 2011, 2014, 2015, 2012],
-        "draft_pick": [3, 8, 3, 3, 9],
-        "year3_bpm": [0.0, -2.0, 2.0, -2.0, 3.0],
-        "year3_row_exists": [True, False, True, False, True],
-        "year3_minutes": [300.0, 0.0, 400.0, 0.0, 300.0],
+        "bref_id": ["old", "bust", "last-known", "not-played-yet", "unknown", "wrong-pick"],
+        "draft_year": [2010, 2011, 2013, 2014, 2015, 2012],
+        "draft_pick": [3, 8, 3, 3, 3, 9],
+        "year3_bpm": [0.0, -2.0, 2.0, 1.0, -2.0, 3.0],
+        "year3_row_exists": [True, False, True, True, False, True],
+        "year3_minutes": [300.0, 0.0, 400.0, 500.0, 0.0, 300.0],
     })
     monkeypatch.setattr(p1_simulator, "_slot_history", lambda: history)
     monkeypatch.setattr(p1_simulator.data, "bref_season", lambda: pd.DataFrame({"season": [2000, 2016]}))
 
     peers = p1_simulator._slot_peers(3, as_of_year=2016)
 
+    # draft day 2016: the 2016-17 season is not played yet, so year 3 must be <= 2015-16
     assert set(peers.bref_id) == {"old", "bust", "last-known"}
+    assert "not-played-yet" not in set(peers.bref_id)  # 2014 draft: year 3 = 2016-17
     assert "unknown" not in set(peers.bref_id)
     assert "wrong-pick" not in set(peers.bref_id)
-    assert (peers.draft_year + 2 <= 2016).all()
+    assert (peers.draft_year + 2 <= 2015).all()
 
 
 def test_simulate_serves_five_year_slot_baseline_with_existing_schema(monkeypatch):
@@ -184,7 +188,7 @@ def test_simulate_serves_five_year_slot_baseline_with_existing_schema(monkeypatc
     } | {("b", 2011 + year): 0.20 for year in range(5)})
     monkeypatch.setattr(p1_simulator, "_fair_share_map", lambda keys: {key: 0.15 for key in keys})
     monkeypatch.setattr(p1_simulator, "_value_map", lambda seasons: {})
-    monkeypatch.setattr(p1_simulator, "_league_vi_median", lambda: 1.0)
+    monkeypatch.setattr(p1_simulator, "_league_vi_median", lambda through=None: 1.0)
     monkeypatch.setattr(p1_simulator.data, "bref_to_player_id", lambda: pd.DataFrame({
         "bref_id": ["a", "b"], "player_id": [1, 2],
     }))
@@ -218,3 +222,60 @@ def test_simulate_p1_still_runs(monkeypatch):
     monkeypatch.setattr(p1_simulator, "calibrate_intervals", lambda as_of_year=None: {y: 1.0 for y in range(1, 6)})
 
     assert p1_simulator.simulate_p1(profile={"draft_pick": 3, "age": 19.5})["verdict"] == "TAKE"
+
+
+def test_slot_history_counts_draftees_who_never_played():
+    history = p1_simulator._slot_history()
+    cohort = history[history["draft_year"].between(2015, 2020)]
+    assert len(cohort) == 360  # every pick of six drafts, not only players with B-Ref rows
+    never = cohort[cohort["bref_id"].str.startswith(p1_simulator.NEVER_PLAYED_PREFIX)]
+    assert len(never) == 31
+    assert (~never["year3_row_exists"]).all() and (never["year3_bpm"] == p1_simulator.data.REPLACEMENT_BPM).all()
+    assert (never["year3_minutes"] == 0).all()
+    assert history["bref_id"].is_unique
+
+
+def test_simulate_analogs_are_valid_for_the_api():
+    result = p1_simulator.simulate(profile={"draft_pick": 50, "age": 21.0})
+    ids = [a["bref_id"] for a in result["analogs"]]
+    assert any(i.startswith(p1_simulator.NEVER_PLAYED_PREFIX) for i in ids)
+    assert len(ids) == len(set(ids))
+    for a in result["analogs"]:
+        assert set(a) == {"bref_id", "draft_year"}
+        assert isinstance(a["bref_id"], str) and a["bref_id"] and isinstance(a["draft_year"], int)
+    assert result["verdict"] in ("TAKE", "DON'T TAKE")
+
+
+def _clear_p1_caches():
+    for f in (p1_simulator._slot_history, p1_simulator._salary_share, p1_simulator._league_vi_median,
+              p1_simulator._m4_season_values, p1_simulator.career_forecast.draft_list):
+        f.cache_clear()
+
+
+def test_simulate_does_not_see_the_as_of_season_or_later(monkeypatch):
+    """Poison the future: on draft day of as_of the as_of season is not played yet, so overwriting every
+    season >= as_of (B-Ref and player_seasons) must not change simulate()."""
+    as_of = 2018
+    profile = {"draft_pick": 12, "age": 20.0, "as_of_year": as_of}
+    _clear_p1_caches()
+    clean = p1_simulator.simulate(profile=profile)
+
+    bref = p1_simulator.data.bref_season().copy()
+    late = bref["season"] >= as_of
+    for col in ("g", "gs", "mp", "bpm", "obpm", "dbpm", "ws", "vorp", "pts"):
+        bref.loc[late, col] = -12345
+    ps = p1_simulator.data.player_seasons().copy()
+    late_ps = ps["season"] >= as_of
+    for col in ps.columns:
+        if col not in ("player_id", "season") and pd.api.types.is_float_dtype(ps[col]):
+            ps.loc[late_ps, col] = -12345.0
+    monkeypatch.setattr(p1_simulator.data, "bref_season", lambda: bref)
+    monkeypatch.setattr(p1_simulator.data, "player_seasons", lambda: ps)
+    _clear_p1_caches()
+    try:
+        poisoned = p1_simulator.simulate(profile=profile)
+    finally:
+        monkeypatch.undo()
+        _clear_p1_caches()
+    assert poisoned == clean
+    assert max(a["draft_year"] for a in clean["analogs"]) + 2 <= as_of - 1
