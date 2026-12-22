@@ -33,7 +33,7 @@ _NUM = re.compile(
     re.IGNORECASE)
 _LIST_MARKER = re.compile(r"^\s*\d+[.)](?=\s)", re.MULTILINE)
 # basketball terms that contain digits but are not facts
-_TERMS = re.compile(r"(?<![\d.,])\b(?:[23]|three|two)[- ]?(?:point(?:er)?s?|pt|pa)\b|(?<![\d.,])\b[23]PA\b|\bt\s?[+-]\s?\d\b|\btop[- ]\d+\b",
+_TERMS = re.compile(r"(?<![\d.,])\b(?:[23]|three|two)[- ]?(?:point(?:er)?s?|pt|pa)\b|(?<![\d.,])\b[23]PA\b|\bt\s?[+-]\s?\d\b|\btop[- ]\d+\b|\b3[- ]and[- ]d\b",
                     re.IGNORECASE)
 
 
@@ -152,7 +152,9 @@ def check(text: str, facts: Facts, question: str = "", known_players: set[str] |
     for m in mentions:
         if m.kind == "season" or _is_year(m):
             # seasons and years must match exactly, 1% would accept 2019 for 2026
-            ok = any(f.unit == "season" and f.value == m.value for f in facts.rows) or m.value in allowed
+            # a year-like number may still be a count ("1999 minutes"): then it must equal a fact exactly
+            ok = (any(f.unit == "season" and f.value == m.value for f in facts.rows) or m.value in allowed
+                  or any(f.unit in ("num", "bpm", "pct") and f.value == m.value for f in facts.rows))
         else:
             ok = any(_close(m.value, t) for f in facts.rows for t in _targets(f, m.kind)) or any(
                 _close(m.value, a) for a in allowed)
@@ -161,6 +163,9 @@ def check(text: str, facts: Facts, question: str = "", known_players: set[str] |
 
     allowed_names = {_name_norm(n) for n in facts.players}
     lower = _name_norm(text)
+    # cut the allowed names out first: "Jaren Jackson Jr." must not count as a mention of "Jaren Jackson"
+    for n in sorted(allowed_names, key=len, reverse=True):
+        lower = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", " ", lower)
     unknown = sorted(n for n in known_players
                      if _name_norm(n) not in allowed_names and re.search(rf"\b{re.escape(_name_norm(n))}\b", lower))
     return Result(ok=not unmatched and not unknown, mentions=mentions, unmatched=unmatched, unknown_players=unknown)

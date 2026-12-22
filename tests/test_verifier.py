@@ -52,6 +52,26 @@ def test_unknown_player_flagged(facts):
     assert not r.ok and r.unknown_players == ["Josh Hart"]
 
 
+def test_name_inside_allowed_name_not_flagged():
+    """'Jaren Jackson' (the father) is a different player, but 'Jaren Jackson Jr.' contains his name."""
+    f = Facts(intent=Intent.contract, understood=[], players=["Jaren Jackson Jr."])
+    known = frozenset({"Jaren Jackson", "Jaren Jackson Jr."})
+    assert verifier.check("Jaren Jackson Jr. signed a max contract.", f, known_players=known).ok
+    r = verifier.check("Jaren Jackson Jr. is better than Jaren Jackson was.", f, known_players=known)
+    assert r.unknown_players == ["Jaren Jackson"]
+
+
+def test_archetype_name_is_not_a_number(facts):
+    assert verifier.check("Jalen Brunson is not a 3-and-D wing; his BPM is 5.3.", facts, known_players=KNOWN).ok
+
+
+def test_year_like_count_matches_its_fact(facts):
+    f = facts.model_copy(update={"rows": [*facts.rows, Fact(key="min", label="minutes", value=1999, unit="num",
+                                                            display="1999")]})
+    assert verifier.check("He projects to 1999 minutes.", f, known_players=KNOWN).ok
+    assert not verifier.check("He projects to 2001 minutes.", f, known_players=KNOWN).ok
+
+
 def test_question_numbers_and_terms_allowed(facts):
     text = "1. Jalen Brunson takes many 3-point shots; he is among the top 5 guards under 25."
     assert verifier.check(text, facts, question="top 5 guards under 25", known_players=KNOWN).ok
