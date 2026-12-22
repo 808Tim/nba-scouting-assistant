@@ -1,8 +1,8 @@
 # P2 contract review
 
-The 20 `manual_verdict` and `manual_reason` entries in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) are AI-generated first-draft suggestions, not a completed human review or ground truth. The project owner must review and edit these labels before submission. The notebook reads the labels from the CSV and recomputes the manual-review hit rates after edits; the figures below still use the current draft labels.
+The 20 `manual_verdict` and `manual_reason` entries in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) were drafted with AI and reviewed by a team member on 2026-12-22, who kept all 20 without changes. They are one reviewer's judgement, not ground truth. The notebook reads the labels from the CSV and recomputes the manual-review hit rates from them.
 
-Against the current AI-generated draft labels (9 fair, 7 overpaid, 4 justified), the **spec ratio verdict**, which is also the served default verdict, matched **10 of 20** contracts (50.0%). The **salary-rank baseline** matched **15 of 20** (75.0%). Always predicting `fair` would match 9 of 20 (45.0%). These counts were recomputed from the CSV in December 2026. The set is small and hand-picked, so it only describes these examples. It was not used to choose the product default.
+Against the reviewed labels (9 fair, 7 overpaid, 4 justified), the **spec ratio verdict**, which is also the served default verdict, matched **10 of 20** contracts (50.0%). The **salary-rank baseline** matched **15 of 20** (75.0%). Always predicting `fair` would match 9 of 20 (45.0%). These counts were recomputed from the CSV in December 2026. The set is small and hand-picked, so it only describes these examples. It was not used to choose the product default.
 
 ## Max-contract ratio check
 
@@ -10,7 +10,7 @@ The 16 max contracts had a mean spec P2 ratio of 0.481 and median of 0.513; 14/1
 
 ## Independent forward-looking evaluation
 
-The label is based only on the next regular or max market contract: its `share` is compared with the current contract's `share`. A next deal signed in the current contract's final season or the following season is eligible. A next share at least 1.2 times the current share is `justified`; below 0.8 times is `overpaid`; otherwise it is `fair`. Labels do not use salary tiers, league $/WS, or the 20 draft manual labels. Tier quintile cut points are still fitted only on 2014-2020 market contracts.
+The label is based only on the next regular or max market contract: its `share` is compared with the current contract's `share`. A next deal signed in the current contract's final season or the following season is eligible. A next share at least 1.2 times the current share is `justified`; below 0.8 times is `overpaid`; otherwise it is `fair`. Labels do not use salary tiers, league $/WS, or the 20 manual labels. Tier quintile cut points are still fitted only on 2014-2020 market contracts.
 
 There were **130 contracts scored**, all in the 2021-2025 sign-season range and with valid predictions from all three methods. All methods and the majority-label reference use this same set. The most common forward label was `fair` (56/130).
 
