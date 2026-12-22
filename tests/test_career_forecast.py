@@ -218,3 +218,61 @@ def test_backtest_and_baselines_see_nothing_after_as_of(monkeypatch):
     finally:
         cf.clear_caches()
     pd.testing.assert_frame_equal(clean, poisoned)
+
+
+# ---------------------------------------------------------------- step 4: pick expectations
+
+PICK_KEYS = {"pick", "n_peers", "p_in_league_y3", "p_rotation", "p_starter", "bpm_y3", "salary_share_y4_5", "flags"}
+
+
+def test_pick_format_and_errors():
+    r = cf.pick_expectations(10)
+    assert PICK_KEYS <= set(r)
+    for key in ("p_in_league_y3", "p_rotation", "p_starter"):
+        assert 0 <= r[key] <= 1
+    for key in ("bpm_y3", "salary_share_y4_5"):
+        assert len(r[key]) == 3 and r[key][0] <= r[key][1] <= r[key][2]
+    assert r["p_starter"] <= r["p_in_league_y3"] and r["p_rotation"] <= r["p_in_league_y3"]
+    for bad in (0, 61, -3, 2.5, True):
+        with pytest.raises(ValueError):
+            cf.pick_expectations(bad)
+
+
+def test_pick_counts_never_played_draftees():
+    d = cf.draft_list()
+    assert len(d[d["draft_year"] == 2015]) == 60  # full draft, not only players with B-Ref rows
+    r = cf.pick_expectations(50)
+    window = d[((d["pick"] - 50).abs() <= 5) & (d["draft_year"] + 2 <= LIVE_SEASON - 1)]
+    assert r["n_peers"] == len(window) and r["n_never_played"] > 0
+    # every never-played draftee counts as out of the league in year 3
+    assert r["p_in_league_y3"] <= (r["n_peers"] - r["n_never_played"]) / r["n_peers"] + 1e-12
+    bp = data.bref_players().dropna(subset=["draft_year"])
+    assert bp.loc[bp["draft_year"] >= 2000, "bref_id"].isin(set(d["bref_id"].dropna())).all()
+
+
+def test_pick_no_future_cohorts(monkeypatch):
+    r = cf.pick_expectations(10, as_of=2016)
+    assert r["cohorts"][1] == 2013  # year 3 = 2015-16, the last season completed before the 2016 draft
+    assert r["salary_cohorts"] == [2010, 2011]  # years 4-5 <= 2015-16, cap data from 2013-14
+
+    bref = data.bref_season().copy()
+    bref.loc[bref["season"] > 2015, ["g", "gs", "mp", "bpm"]] = -12345.0
+    sal = cf._salary_table().copy()
+    sal[sal.index.get_level_values("season") > 2015] = 1e12
+    cf.clear_caches()
+    monkeypatch.setattr(cf.data, "bref_season", lambda: bref)
+    monkeypatch.setattr(cf, "_salary_table", lambda: sal)
+    try:
+        poisoned = cf.pick_expectations(10, as_of=2016)
+    finally:
+        cf.clear_caches()
+    assert poisoned == r
+
+
+def test_pick_1_beats_pick_50():
+    top, late = cf.pick_expectations(1), cf.pick_expectations(50)
+    for key in ("p_in_league_y3", "p_rotation", "p_starter"):
+        assert top[key] > late[key] + 0.3
+    assert top["bpm_y3"][1] > late["bpm_y3"][1] and top["bpm_y3"][2] > late["bpm_y3"][2]
+    assert top["salary_share_y4_5"][1] > late["salary_share_y4_5"][1]
+    assert top["n_never_played"] == 0 and late["n_never_played"] > 50

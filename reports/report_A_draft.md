@@ -130,7 +130,35 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 
 *Figures: `shap_01_global_groups.png`, `shap_02_beeswarm_m2a.png`, `shap_03_beeswarm_m2b.png`, `shap_04_examples.png`, `final_shap_groups.png`, `shap_05_m3_groups.png`, `shap_06_m3_examples.png`*
 
-## 7. Limitations
+## 7. Career forecast: the next five years
+
+**Method.** For a current player we find past players who looked like him at the same age, then follow what they did next. The player's last two seasons are averaged, weighted by minutes. Candidates are B-Ref seasons from 2000 with at least 250 minutes, within one year of his age, whose next five years are already known. From these we take the 30 nearest in three equally weighted parts: style (the box-score space of M1), BPM, and share of team minutes. Each analog's change over the next 1-5 years is added to the player's current numbers. This gives a P10/P50/P90 band per year and the chance that he is still in the league. A season out of the league or under 250 minutes counts as BPM -2.0. The forecast stops at age 40. Salary is M3's fair share of the cap, kept flat. For draft picks, `pick_expectations` gives the year-3 outcomes of every player drafted within 5 picks since 2000, including the ones who never played an NBA game.
+
+**Split.** We backtested on past "as-of" years. Inputs were seasons up to that year only, and a test overwrites all later seasons to prove it. We tuned on as-of years 2008-2010 (truth up to 2015) and evaluated once on 2015-2020 (truth up to 2025): 2,436 player-years. The best of 162 tuning settings was within noise of the defaults (interval -0.005 to 0.021), so the defaults were kept.
+
+**Results (2015-2020).**
+- **BPM with the -2.0 rule:** error 1.26 to 1.00 over years 1-5, against 1.44 to 1.66 for the average aging curve. The gain is 0.18 to 0.66 per year, and every interval is above zero.
+- **Bands:** the P10-P90 band covers 81-84% of real outcomes (target 75-85%).
+- **Survival:** the forecast beats the survival rate by age on every horizon (Brier 0.179 against 0.232 in year 5) and the age x minutes rate from year 2 on.
+
+**The honest finding.** The gain comes from predicting *who drops out or loses his role*. When the player keeps a regular role (250+ minutes), the forecast **ties the aging curve**: for BPM the gain is 0.01, with an interval from -0.02 to 0.05, and points, rebounds and assists are no better. A median version of the aging curve keeps 98-100% of the gain, but it shifts every player of an age by the same amount, so it does not fully test this.
+
+**Limitations.**
+- The bands for points, rebounds and assists are too narrow (69-76% coverage in later years).
+- Stars are under-forecast: coverage is 69% for players with BPM 5 or more. The 2016 examples (Giannis, Harden, LeBron) all ended up above the median.
+- The analog careers are from 2000-2015, an older league.
+- Salary was not tested, because M3 was trained on 2014-2020.
+- Seasons abroad count as out of the league.
+
+**Deviations from the methodology.**
+- The methodology's analog method (Algorithm 1) is for rookies. Here it is used for every player, with age within one year and no pick filter.
+- The analogs come from a box-score-only space (the tracking data starts in 2013) with 30 analogs instead of 25.
+- There is no M2 shift, and salary is flat instead of an M3 path.
+- The draft-pick numbers use the full NBA draft list. Role B's P1 peer list contains only players with B-Ref rows, so it misses the ones who never played; at pick 50, 77 of 264 peers never played.
+
+*Figures: `career_mae_by_horizon.png`, `career_coverage_by_horizon.png`, `career_survival_calibration.png`, `career_showcase_2016.png`. Details: `career_forecast_backtest.md`.*
+
+## 8. Limitations
 
 - **Validation results were slightly optimistic**, because we also used these seasons to choose the models. On test, the M2a error is higher (MAE 1.227 against 1.110, R² 0.46 against 0.60), although its gain over "same BPM" is almost the same (0.328 against 0.343).
 - **M2b is not proven better than minutes.** Its PR-AUC gain fell from 0.057 to 0.032 on test, and both intervals include zero.

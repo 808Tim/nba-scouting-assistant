@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from src import data
+from src.config import ARTIFACTS
 from src.tools import career_forecast as cf
 
 DEV_YEARS = [2008, 2009, 2010]
@@ -40,6 +41,7 @@ STATS = list(cf.SHOWN)  # bpm (conditional), mpg, pts, ... scored on >= 250 min 
 N_BOOT = 2000
 SEED = 0
 H = range(1, cf.HORIZON + 1)
+FINAL_ROWS = ARTIFACTS / "career_backtest" / "final_rows.parquet"
 
 
 # ---------------------------------------------------------------- inputs (seasons <= as_of only)
@@ -221,6 +223,30 @@ def bootstrap_gain(df: pd.DataFrame, err_model: pd.Series, err_base: pd.Series, 
 
 def run(years: list[int], **kw) -> pd.DataFrame:
     return attach_truth(pd.concat([predict(y, **kw) for y in years], ignore_index=True))
+
+
+def final_rows(path=FINAL_ROWS) -> pd.DataFrame:
+    """The final backtest rows, always recomputed from the frozen constants (a few seconds) and saved to
+    artifacts/ (not in git), so a clean clone without the file works the same."""
+    df = run(FINAL_YEARS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+    return df
+
+
+def median_check(df: pd.DataFrame) -> pd.DataFrame:
+    """bpm_rule MAE of the model vs the aging baseline (a) with the mean and with the median change, and the
+    share of the gain over (a) that remains against the median version (95% CIs by player)."""
+    r = df[df["y_bpm_rule"].notna()]
+    err = (r["bpm_rule_p50"] - r["y_bpm_rule"]).abs()
+    g_mean = bootstrap_gain(r, err, (r["a_bpm_rule"] - r["y_bpm_rule"]).abs())
+    g_med = bootstrap_gain(r, err, (r["a_med_bpm_rule"] - r["y_bpm_rule"]).abs())
+    t = rule_table(df)[["mae_model", "mae_aging", "mae_aging_median"]]
+    t.loc["mean"] = t.mean()
+    t.index = t.index.astype(object)
+    out = t.join(g_mean.add_prefix("gain_mean_")).join(g_med.add_prefix("gain_median_"))
+    out["remaining"] = out["gain_median_gain"] / out["gain_mean_gain"]
+    return out
 
 
 # ---------------------------------------------------------------- tuning on dev only

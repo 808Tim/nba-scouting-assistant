@@ -54,10 +54,23 @@ The best point beats the default by 0.008. The bootstrap interval by player is [
 | 4 | 2403 | **1.06** | 1.63 | 1.86 | 0.56 [0.49, 0.64] | 83.6% | 3.8 |
 | 5 | 2379 | **1.00** | 1.66 | 1.91 | 0.66 [0.57, 0.75] | 84.4% | 3.4 |
 
+**Against the median version of baseline (a)** (diagnostic, added after the first final run). The truth has a point mass at -2.0; a median can sit on such a mass and a mean cannot. So (a) was recomputed with the median change from s to s+h instead of the mean:
+
+| h | MAE model | MAE (a) mean | MAE (a) median | gain vs (a) mean [95% CI] | gain vs (a) median [95% CI] | share of gain remaining |
+|---|---|---|---|---|---|---|
+| 1 | 1.260 | 1.436 | 1.436 | 0.176 [0.136, 0.216] | 0.177 [0.136, 0.216] | 100% |
+| 2 | 1.206 | 1.524 | 1.519 | 0.318 [0.268, 0.366] | 0.313 [0.263, 0.361] | 98% |
+| 3 | 1.134 | 1.598 | 1.591 | 0.464 [0.402, 0.526] | 0.457 [0.395, 0.517] | 98% |
+| 4 | 1.060 | 1.625 | 1.616 | 0.564 [0.488, 0.639] | 0.556 [0.481, 0.631] | 98% |
+| 5 | 0.999 | 1.658 | 1.656 | 0.660 [0.572, 0.747] | 0.657 [0.570, 0.744] | 100% |
+| mean | 1.132 | 1.568 | 1.563 | 0.437 [0.380, 0.492] | 0.432 [0.376, 0.487] | 99% |
+
+Switching (a) from mean to median changes its MAE by less than 0.01, and 98-100% of the gain remains on every horizon. **Caveat:** this does not fully test the point-mass explanation. Even the median version gives every player of the same age the same shift, so it still cannot put an individual player on -2.0. What the analogs add is a *player-specific* chance of dropping out or falling below 250 minutes. A baseline that predicts -2.0 whenever the age x minutes survival rate (baseline c) is below 50% would isolate that, and it was not run.
+
 The analog P50 beats the better baseline, aging (a), on every horizon, and every interval excludes 0. The model's error *falls* with h while the baselines' error rises, and the reason matters.
 - With the -2.0 rule, the truth has a point mass: 20% of player-horizons at h=1 and 55% at h=5 are exactly -2.0.
 - The analogs know, player by player, who is likely to drop out or fall below 250 minutes. When that is more likely than not, the P50 sits exactly on -2.0. A mean-based aging change can never land on -2.0.
-- A median version of (a), added as a diagnostic, does not close the gap: gain 0.43 [0.38, 0.49].
+- A median version of (a) does not close the gap (next table).
 
 So the gain is real, but it comes from **predicting who drops out or loses his role, not from forecasting BPM better for those who play** (see the conditional BPM row below). The P50 also lands on -2.0 more often than the truth does (69% vs 55% at h=5). MAE rewards that, but it means the P50 alone is a pessimistic summary for fringe players. Coverage is 81-84% on every horizon, inside the 75-85% target, with bands of about 3.4-4.3 BPM.
 

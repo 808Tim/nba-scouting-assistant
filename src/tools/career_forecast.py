@@ -15,6 +15,8 @@ The live season is never used as a future truth.
 end of season `as_of` (s + 5 <= as_of). It rebuilds the table from seasons <= as_of only, so it
 cannot see anything after as_of.
 
+`pick_expectations(pick, as_of)` (step 4) gives year-3 outcomes of every player drafted within 5 picks.
+
 `forecast(player_id, as_of)` (step 2) finds past players who looked like him at the same age and
 moves his current numbers along their next 5 years, see the docstring of `forecast`.
 
@@ -28,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from src import data
-from src.config import LIVE_SEASON, PROCESSED
+from src.config import INTERIM, LIVE_SEASON, PROCESSED, RAW
 
 HORIZON = 5
 LAST_KNOWN = LIVE_SEASON - 1  # last completed season, the latest usable future truth
@@ -448,9 +450,137 @@ def forecast(player_id: int, as_of: int = LIVE_SEASON, k: int = K_ANALOGS, weigh
     return out
 
 
+# ---------------------------------------------------------------- step 4: draft pick expectations
+
+PICK_WINDOW = 5
+FIRST_DRAFT = 2000
+MIN_PEERS = 30
+ROTATION_MPG = 15
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+
+def _surname(name) -> str:
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
+    words = [w for w in re.sub(r"[^a-z ]", " ", s).split() if w not in SUFFIXES]
+    return words[-1] if words else ""
+
+
+@lru_cache(maxsize=None)
+def draft_list() -> pd.DataFrame:
+    """Every pick of every NBA draft since 2000 (NBA draft history), played in the NBA or not.
+
+    bref_id: by the NBA id map; else the B-Ref draftee with the same year and pick and the same surname;
+    else the same year, same surname, pick within 2 (the two sources number a few 2001-02 picks
+    differently). No bref_id = never played an NBA game (counted as a bust). `played` looks at every
+    season: use it for the data report only, never inside an as-of computation."""
+    d = pd.read_parquet(RAW / "nba_api" / "draft_history.parquet")
+    d = d[d["DRAFT_TYPE"] == "Draft"].assign(draft_year=lambda x: x["SEASON"].astype(int))
+    d = d[d["draft_year"] >= FIRST_DRAFT].rename(columns={"OVERALL_PICK": "pick", "PERSON_ID": "person_id",
+                                                           "PLAYER_NAME": "name"})
+    d = d[["draft_year", "pick", "person_id", "name"]].reset_index(drop=True)
+    ids = data.bref_to_player_id().set_index("player_id")["bref_id"]
+    d["bref_id"] = d["person_id"].map(ids)
+
+    bp = data.bref_players().dropna(subset=["draft_year", "draft_pick"])
+    bp = bp[bp["draft_year"] >= FIRST_DRAFT].astype({"draft_year": int, "draft_pick": int})
+    bp = bp.assign(surname=bp["name_bref"].map(_surname))
+    d["surname"] = d["name"].map(_surname)
+    for max_gap in (0, 2):
+        free = bp[~bp["bref_id"].isin(set(d["bref_id"].dropna()))]
+        for i in d.index[d["bref_id"].isna()]:
+            r = d.loc[i]
+            hit = free[(free["draft_year"] == r["draft_year"]) & (free["surname"] == r["surname"])
+                       & ((free["draft_pick"] - r["pick"]).abs() <= max_gap)]
+            if len(hit) == 1:
+                d.at[i, "bref_id"] = hit["bref_id"].iat[0]
+                free = free.drop(hit.index)
+    played = set(data.bref_season().loc[lambda b: b["g"] >= 1, "bref_id"])
+    d["played"] = d["bref_id"].isin(played)
+    return d.drop(columns="surname")
+
+
+@lru_cache(maxsize=None)
+def _salary_table() -> pd.DataFrame:
+    """Salary per (bref_id, season); the same salary listed by two sources is kept once."""
+    s = pd.read_parquet(INTERIM / "salary_season_matched.parquet").dropna(subset=["bref_id"])
+    return s.groupby(["bref_id", "season"])["salary"].max()
+
+
+def _draft_outcomes(peers: pd.DataFrame) -> pd.DataFrame:
+    """Year-3 (season draft_year + 2) outcomes and year-4/5 salary shares of draftees; no row = bust."""
+    bref = data.bref_season()
+    stats = _season_stats(bref).set_index(["bref_id", "season"])
+    games = _season_games(bref)
+    y3 = peers["draft_year"] + 2
+    row = stats.reindex(pd.MultiIndex.from_arrays([peers["bref_id"], y3]))
+    g = row["g"].fillna(0).to_numpy()
+    full = 41 * y3.map(games).fillna(FULL_SEASON_GAMES).to_numpy() / FULL_SEASON_GAMES
+    out = peers.copy()
+    out["in_league_y3"] = g >= 1
+    out["rotation"] = (g >= full) & (row["mpg"].fillna(0).to_numpy() >= ROTATION_MPG)
+    out["starter"] = (g >= full) & (row["gs"].fillna(0).to_numpy() >= 0.5 * g)
+    out["bpm_y3"] = np.where(g >= 1, row["bpm_rule"].to_numpy(), REPLACEMENT_BPM)
+    sal = _salary_table()
+    caps = data._cap_map()
+    for k in (4, 5):
+        season = peers["draft_year"] + k - 1
+        dollars = sal.reindex(pd.MultiIndex.from_arrays([peers["bref_id"], season])).fillna(0).to_numpy()
+        out[f"share_y{k}"] = dollars / season.map(caps).to_numpy(float)
+    return out
+
+
+def pick_expectations(pick: int, as_of: int = LIVE_SEASON) -> dict:
+    """What players drafted near `pick` did in year 3, from every draft since 2000.
+
+    Peers: all picks within +-5 of `pick` in the NBA draft list, players who never played included
+    (bust: not in the league, BPM -2.0, salary 0). Only cohorts whose year 3 (season draft_year + 2) is
+    completed before as_of: draft_year + 2 <= min(as_of, LIVE_SEASON) - 1.
+    - p_in_league_y3: >= 1 game in year 3; p_rotation: >= 41 games (scaled to shortened seasons) and
+      >= 15 minutes per game; p_starter: >= 41 games (scaled) and gs >= 0.5 * games.
+    - bpm_y3: P10/P50/P90 of BPM in year 3, -2.0 if under 250 minutes or out of the league.
+    - salary_share_y4_5: P10/P50/P90 of the mean salary / cap of years 4 and 5 (0 if no salary), for
+      cohorts with both seasons completed and cap data (seasons from 2013-14); null if none.
+    """
+    if isinstance(pick, bool) or int(pick) != pick or not 1 <= pick <= 60:
+        raise ValueError(f"pick must be an integer in 1..60, got {pick!r}")
+    pick = int(pick)
+    last = min(int(as_of), LIVE_SEASON) - 1
+    d = draft_list()
+    peers = d[((d["pick"] - pick).abs() <= PICK_WINDOW) & (d["draft_year"] + 2 <= last)].reset_index(drop=True)
+    flags: list[str] = []
+    if peers.empty:
+        raise data.PlayerNotFound((pick, as_of, "no completed draft cohorts"))
+    o = _draft_outcomes(peers)
+    if len(o) < MIN_PEERS:
+        flags.append("few_peers")
+    first_cap = min(data._cap_map())
+    sal = o[(o["draft_year"] + 3 >= first_cap) & (o["draft_year"] + 4 <= last)]
+    share = None
+    if sal.empty:
+        flags.append("no_salary_cohorts")
+    else:
+        if len(sal) < MIN_PEERS:
+            flags.append("few_salary_peers")
+        mean = (sal["share_y4"] + sal["share_y5"]) / 2
+        share = [float(x) for x in np.percentile(mean, [10, 50, 90])]
+    bref = data.bref_season()
+    played_by_last = set(bref.loc[(bref["season"] <= last) & (bref["g"] >= 1), "bref_id"])
+    return {"pick": pick, "as_of": int(as_of), "n_peers": int(len(o)),
+            "n_never_played": int((~o["bref_id"].isin(played_by_last)).sum()),
+            "cohorts": [int(o["draft_year"].min()), int(o["draft_year"].max())],
+            "p_in_league_y3": float(o["in_league_y3"].mean()), "p_rotation": float(o["rotation"].mean()),
+            "p_starter": float(o["starter"].mean()),
+            "bpm_y3": [float(x) for x in np.percentile(o["bpm_y3"], [10, 50, 90])],
+            "salary_share_y4_5": share, "n_salary_peers": int(len(sal)),
+            "salary_cohorts": None if sal.empty else [int(sal["draft_year"].min()), int(sal["draft_year"].max())],
+            "flags": flags}
+
+
 def clear_caches() -> None:
-    for f in (_built, _style_space, _engine, _bref_id, _salary, _archetypes):
-        f.cache_clear()
+    for f in (_built, _style_space, _engine, _bref_id, _salary, _archetypes, draft_list, _salary_table):
+        getattr(f, "cache_clear", lambda: None)()  # a test may have replaced one with a plain function
 
 
 def main() -> None:
