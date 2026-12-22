@@ -187,14 +187,18 @@ def _contract(p: Parsed, b: _Builder) -> None:
     if q.contract_season is not None:
         c = data.contracts()
         hit = c[(c["player_id"] == p.player_id) & (c["sign_season"] == q.contract_season)]
-        cid = int(hit.iloc[0]["contract_id"]) if not hit.empty else None
+        # contract ids are strings like "1627732_2020"; int() would read the "_" as a digit separator
+        cid = str(hit.iloc[0]["contract_id"]) if not hit.empty else None
     res = store.contract(p.player_id, cid)
     n = p.player_name
     b.name(n)
     b.add(f"{n}.sign_season", "contract signed", (res["sign_season"], f"{res['sign_season']}-{(res['sign_season'] + 1) % 100:02d}"), "season", n)
     b.text(f"{n}.contract_type", "contract type", res["type"], n)
-    b.add(f"{n}.ratio", "value / pay ratio (>1.2 bargain, <0.8 overpaid)", num(res["ratio"], 2), "num", n)
-    b.text(f"{n}.verdict", "verdict", res["verdict"], n)
+    # P2 (2026-12-22): the ratio is league-wide $ per win share; the verdict compares the deal with
+    # contracts of the same salary tier, so the ratio alone does not decide the verdict
+    b.add(f"{n}.ratio", "value / pay ratio (league-wide $ per win share; 1 = paid exactly for production)",
+          num(res["ratio"], 2), "num", n)
+    b.text(f"{n}.verdict", "verdict (vs contracts of the same salary tier)", res["verdict"], n)
     b.add(f"{n}.fair_share", "fair salary at signing, share of cap", pct(res["fair_share"], 1), "share", n)
     for s in res["seasons"]:
         k = f"{n}.{s['season']}"
