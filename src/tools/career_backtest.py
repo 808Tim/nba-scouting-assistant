@@ -16,6 +16,9 @@ Baselines (same player profile, same pool, no data after as_of):
   rows with >= 250 min at s+h count (like the truth they are scored on);
 - (a-median), diagnostic added after the first final run: (a) with the median change instead of the mean, since
   the -2.0 rule puts a point mass in the truth that a median can hit and a mean cannot;
+- (d), diagnostic added after the final run: -2.0 if the share of pool rows (|age diff| <= 1, same minutes
+  group) still playing 250+ minutes at s+h is below 50%, else the current BPM + the aging change among those
+  who played 250+ minutes (`d_bpm_rule`); `d_alt_bpm_rule` uses the bpm_rule change of (a) instead;
 - (b) persistence: current value unchanged;
 - (c) p_in_league: survival rate of pool rows with |age diff| <= 1, and the same within the player's
   minutes-share group.
@@ -116,12 +119,19 @@ def baselines(as_of: int, prof: pd.DataFrame) -> pd.DataFrame:
                 c[("age", h)] = sub[f"in_league_h{h}"].mean()
                 c[("agemin", h)] = (pool.loc[same, f"in_league_h{h}"].mean() if same.sum() >= MIN_GROUP_ROWS
                                     else c[("age", h)])
+                # diagnostic (d), added after the final run: share still playing 250+ min at s+h, age x minutes
+                regular = pool[f"mp_h{h}"] >= cf.MIN_MP_BPM
+                c[("reg_agemin", h)] = (regular[same].mean() if same.sum() >= MIN_GROUP_ROWS
+                                        else regular[near].mean())
             cache[key] = c
         c = cache[key]
         for h in H:
             r = {"bref_id": p.bref_id, "h": h, "a_bpm_rule": p.bpm + c[("rule", h)], "b_bpm_rule": p.bpm,
                  "a_med_bpm_rule": p.bpm + c[("rule_med", h)],
-                 "c_age": c[("age", h)], "c_agemin": c[("agemin", h)]}
+                 "c_age": c[("age", h)], "c_agemin": c[("agemin", h)], "c_reg_agemin": c[("reg_agemin", h)]}
+            out_d = c[("reg_agemin", h)] < 0.5
+            r["d_bpm_rule"] = cf.REPLACEMENT_BPM if out_d else p.bpm + c[("bpm", h)]
+            r["d_alt_bpm_rule"] = cf.REPLACEMENT_BPM if out_d else p.bpm + c[("rule", h)]
             for s in STATS:
                 cur = getattr(p, cf.SHOWN[s])
                 r[f"a_{s}"] = cur + c[(s, h)]
@@ -223,6 +233,25 @@ def bootstrap_gain(df: pd.DataFrame, err_model: pd.Series, err_base: pd.Series, 
 
 def run(years: list[int], **kw) -> pd.DataFrame:
     return attach_truth(pd.concat([predict(y, **kw) for y in years], ignore_index=True))
+
+
+def d_check(df: pd.DataFrame) -> pd.DataFrame:
+    """Diagnostic baseline (d) vs the model on bpm_rule MAE per h, gains with 95% CIs by player."""
+    r = df[df["y_bpm_rule"].notna()]
+    err = (r["bpm_rule_p50"] - r["y_bpm_rule"]).abs()
+    t = r.assign(e_m=err, e_a=(r["a_bpm_rule"] - r["y_bpm_rule"]).abs(),
+                 e_d=(r["d_bpm_rule"] - r["y_bpm_rule"]).abs(), e_d2=(r["d_alt_bpm_rule"] - r["y_bpm_rule"]).abs(),
+                 d_out=r["d_bpm_rule"] == cf.REPLACEMENT_BPM)
+    out = t.groupby("h").agg(mae_model=("e_m", "mean"), mae_aging=("e_a", "mean"), mae_d=("e_d", "mean"),
+                             mae_d_alt=("e_d2", "mean"), d_share_minus2=("d_out", "mean"))
+    out.loc["mean"] = out.mean()
+    out.index = out.index.astype(object)
+    g_d = bootstrap_gain(r, err, t["e_d"]).add_prefix("gain_d_")
+    g_d2 = bootstrap_gain(r, err, t["e_d2"]).add_prefix("gain_d_alt_")
+    g_a = bootstrap_gain(r, err, t["e_a"])["gain"].rename("gain_a")
+    out = out.join(g_d).join(g_d2).join(g_a)
+    out["remaining_vs_d"] = out["gain_d_gain"] / out["gain_a"]
+    return out
 
 
 def final_rows(path=FINAL_ROWS) -> pd.DataFrame:

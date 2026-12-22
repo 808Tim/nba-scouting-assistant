@@ -137,11 +137,13 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 **Split.** We backtested on past "as-of" years. Inputs were seasons up to that year only, and a test overwrites all later seasons to prove it. We tuned on as-of years 2008-2010 (truth up to 2015) and evaluated once on 2015-2020 (truth up to 2025): 2,436 player-years. The best of 162 tuning settings was within noise of the defaults (interval -0.005 to 0.021), so the defaults were kept.
 
 **Results (2015-2020).**
-- **BPM with the -2.0 rule:** error 1.26 to 1.00 over years 1-5, against 1.44 to 1.66 for the average aging curve. The gain is 0.18 to 0.66 per year, and every interval is above zero.
+- **BPM with the -2.0 rule:** error 1.26 to 1.00 over years 1-5, against 1.44 to 1.66 for the average aging curve. The gain is 0.18 to 0.66 per year, and every interval is above zero. Most of this gain is the -2.0 point mass, see below.
 - **Bands:** the P10-P90 band covers 81-84% of real outcomes (target 75-85%).
 - **Survival:** the forecast beats the survival rate by age on every horizon (Brier 0.179 against 0.232 in year 5) and the age x minutes rate from year 2 on.
 
-**The honest finding.** The gain comes from predicting *who drops out or loses his role*. When the player keeps a regular role (250+ minutes), the forecast **ties the aging curve**: for BPM the gain is 0.01, with an interval from -0.02 to 0.05, and points, rebounds and assists are no better. A median version of the aging curve keeps 98-100% of the gain, but it shifts every player of an age by the same amount, so it does not fully test this.
+**The honest finding.** The gain comes from predicting *who drops out or loses his role*. When the player keeps a regular role (250+ minutes), the forecast **ties the aging curve**: for BPM the gain is 0.01, with an interval from -0.02 to 0.05, and points, rebounds and assists are no better.
+
+Most of the headline gain is captured by a simple rule. After the final run we added a diagnostic baseline: predict -2.0 when fewer than half of the same age and minutes group still play 250+ minutes, otherwise use the aging curve. This rule removes about 60% of the gain. Against it, the forecast still wins by 0.15-0.21 per year (mean 0.17, interval 0.14-0.21): a real but modest advantage, not the 0.18-0.66 that the plain aging curve suggests.
 
 **Limitations.**
 - The bands for points, rebounds and assists are too narrow (69-76% coverage in later years).

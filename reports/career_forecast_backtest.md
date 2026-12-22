@@ -65,7 +65,24 @@ The best point beats the default by 0.008. The bootstrap interval by player is [
 | 5 | 0.999 | 1.658 | 1.656 | 0.660 [0.572, 0.747] | 0.657 [0.570, 0.744] | 100% |
 | mean | 1.132 | 1.568 | 1.563 | 0.437 [0.380, 0.492] | 0.432 [0.376, 0.487] | 99% |
 
-Switching (a) from mean to median changes its MAE by less than 0.01, and 98-100% of the gain remains on every horizon. **Caveat:** this does not fully test the point-mass explanation. Even the median version gives every player of the same age the same shift, so it still cannot put an individual player on -2.0. What the analogs add is a *player-specific* chance of dropping out or falling below 250 minutes. A baseline that predicts -2.0 whenever the age x minutes survival rate (baseline c) is below 50% would isolate that, and it was not run.
+Switching (a) from mean to median changes its MAE by less than 0.01, and 98-100% of the gain remains on every horizon. **Caveat:** this does not fully test the point-mass explanation. Even the median version gives every player of the same age the same shift, so it still cannot put an individual player on -2.0. What the analogs add is a *player-specific* chance of dropping out or falling below 250 minutes. Baseline (d) below isolates it.
+
+**Against baseline (d): survival threshold + aging** (diagnostic, added after the final run; the model was not changed). (d) predicts -2.0 when fewer than 50% of pool rows of the same age (±1) and minutes group still played 250+ minutes at s+h. Otherwise it predicts the current BPM plus the aging change among those who did. It uses the same pool and no data after `as_of`. The variant (d-alt) uses the bpm_rule change of (a) instead.
+
+| h | MAE model | MAE (a) | MAE (d) | MAE (d-alt) | (d) predicts -2.0 | gain vs (d) [95% CI] | gain vs (d-alt) [95% CI] | share of gain over (a) remaining |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1.260 | 1.436 | 1.405 | 1.410 | 2% | 0.145 [0.107, 0.183] | 0.151 [0.110, 0.190] | 82% |
+| 2 | 1.206 | 1.524 | 1.356 | 1.370 | 17% | 0.150 [0.109, 0.191] | 0.165 [0.120, 0.208] | 47% |
+| 3 | 1.134 | 1.598 | 1.322 | 1.351 | 23% | 0.188 [0.142, 0.232] | 0.217 [0.168, 0.266] | 41% |
+| 4 | 1.060 | 1.625 | 1.267 | 1.302 | 30% | 0.207 [0.156, 0.256] | 0.242 [0.186, 0.298] | 37% |
+| 5 | 0.999 | 1.658 | 1.177 | 1.195 | 45% | 0.179 [0.127, 0.234] | 0.196 [0.140, 0.255] | 27% |
+| mean | 1.132 | 1.568 | 1.306 | 1.326 | 23% | 0.174 [0.138, 0.208] | 0.194 [0.156, 0.233] | 40% |
+
+**The gain shrinks a lot but does not disappear.**
+- **What (d) explains:** a simple rule that knows which age x minutes groups usually end at -2.0 removes about 60% of the gain over (a), and about 73% at h=5. Most of the headline gain is the -2.0 point mass, captured at group level, not anything specific to the player.
+- **What remains:** the model still beats (d) on every horizon by 0.15-0.21 BPM, and every interval excludes zero.
+- **Where the rest comes from:** not a better in/out call. Measured as "P50 = -2.0" against "truth = -2.0", the model is right 78% / 72% / 74% of the time at h = 1 / 3 / 5, and (d) 82% / 72% / 70%. The likely source is that a weighted median over 30 analogs can land between -2.0 and his current level for borderline players, where a hard 50% threshold must choose one side. This explanation is a reading of the numbers, not a tested result.
+- **What the gain is not:** for players who keep a regular role the model still only ties the aging curve.
 
 The analog P50 beats the better baseline, aging (a), on every horizon, and every interval excludes 0. The model's error *falls* with h while the baselines' error rises, and the reason matters.
 - With the -2.0 rule, the truth has a point mass: 20% of player-horizons at h=1 and 55% at h=5 are exactly -2.0.
