@@ -1,0 +1,5 @@
+method,scored_contracts,hit_rate
+majority baseline (fair),130,0.4307692307692308
+spec P2,130,0.45384615384615384
+tier-adjusted P2,130,0.4307692307692308
+salary-rank baseline,130,0.45384615384615384

@@ -30,13 +30,14 @@ def test_spec_ratio_formula_on_hand_made_example(monkeypatch):
 
     # (2 WS * $10/WS + 1 WS * $20/WS) / ($100 + $200) = 40/300.
     assert result['ratio'] == pytest.approx(40.0 / 300.0)
-    assert result['verdict'] == 'fair'  # the separate tier ratio is 1.0
+    assert result['verdict'] == 'overpaid'
+    assert result['verdict'] == p2_contract._verdict_for_ratio(result['ratio'])
 
 
 @pytest.mark.parametrize(('rate', 'verdict'), [
     (79.0, 'overpaid'), (80.0, 'fair'), (120.0, 'fair'), (121.0, 'justified'),
 ])
-def test_tier_verdict_keeps_08_and_12_thresholds(monkeypatch, rate, verdict):
+def test_spec_verdict_keeps_08_and_12_thresholds(monkeypatch, rate, verdict):
     seasons = pd.DataFrame([
         {'player_id': 1, 'season': 2024, 'salary': 100.0, 'br_ws': 1.0, 'br_bpm': 0.0},
     ])
@@ -47,6 +48,7 @@ def test_tier_verdict_keeps_08_and_12_thresholds(monkeypatch, rate, verdict):
 
     assert result['verdict'] == verdict
     assert result['ratio'] == pytest.approx(rate / 100.0)
+    assert result['verdict'] == p2_contract._verdict_for_ratio(result['ratio'])
 
 
 def test_live_season_is_listed_but_excluded_from_spec_ratio(monkeypatch):
@@ -61,6 +63,7 @@ def test_live_season_is_listed_but_excluded_from_spec_ratio(monkeypatch):
 
     assert result['ratio'] == pytest.approx(1.0)
     assert result['verdict'] == 'fair'
+    assert result['verdict'] == p2_contract._verdict_for_ratio(result['ratio'])
     assert any(season['season'] == LIVE_SEASON for season in result['seasons'])
 
 
@@ -104,3 +107,28 @@ def test_tier_ratio_uses_same_tier_and_never_live_season(monkeypatch):
     assert rates[(2025, 2)] == pytest.approx(100.0)
     assert all(season < LIVE_SEASON for season, _ in rates)
     assert ratio == pytest.approx((2 * 80.0 + 100.0) / 200.0)
+
+
+def test_forward_contract_label_uses_next_market_deal_share_not_salary_tier():
+    contracts = pd.DataFrame([
+        {'player_id': 1, 'name': 'Example Player', 'contract_id': '1_2021',
+         'sign_season': 2021, 'years': 2, 'type': 'regular', 'share': 0.10},
+        {'player_id': 1, 'name': 'Example Player', 'contract_id': '1_2023',
+         'sign_season': 2023, 'years': 1, 'type': 'max', 'share': 0.12},
+        {'player_id': 2, 'name': 'Second Player', 'contract_id': '2_2021',
+         'sign_season': 2021, 'years': 1, 'type': 'regular', 'share': 0.20},
+        {'player_id': 2, 'name': 'Second Player', 'contract_id': '2_2022',
+         'sign_season': 2022, 'years': 1, 'type': 'regular', 'share': 0.15},
+        {'player_id': 3, 'name': 'No Next Deal', 'contract_id': '3_2021',
+         'sign_season': 2021, 'years': 2, 'type': 'regular', 'share': 0.10},
+    ])
+
+    labels = p2_contract._forward_contract_labels(contracts)
+    first = labels.set_index('contract_id').loc['1_2021']
+    second = labels.set_index('contract_id').loc['2_2021']
+
+    assert first['next_contract_id'] == '1_2023'
+    assert first['next_share'] == pytest.approx(0.12)
+    assert first['forward_verdict'] == 'justified'  # exactly 1.2x
+    assert second['forward_verdict'] == 'overpaid'  # below 0.8x
+    assert set(labels.contract_id) == {'1_2021', '2_2021'}
