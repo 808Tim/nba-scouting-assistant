@@ -193,7 +193,11 @@ def m3_model() -> dict:
 
 
 def m3_rows(player_ids, season: int) -> pd.DataFrame:
-    """M3 inputs of the players' season `season` (m3_salary.feature_matrix), in the order of player_ids."""
+    """M3 inputs of the players' season `season` (m3_salary.feature_matrix), in the order of player_ids.
+
+    M3 is loaded (trained if no artifact exists) first: before M3 is trained, feature_matrix returns the
+    PPG fallback columns, which the tree model cannot use ("feature names should match")."""
+    m3_model()
     x = m3_salary.feature_matrix(list(player_ids), season)
     return x.loc[[p for p in player_ids if p in x.index]]
 
