@@ -13,14 +13,17 @@ import json
 from dataclasses import dataclass
 
 from pydantic import ValidationError
+from rapidfuzz import fuzz, process
 
 from src.api import store
 from src.config import LIVE_SEASON
+from src.models.m1_similarity import PROTOTYPES
 from src.nl import baseline
 from src.nl.llm import LLMClient, LLMError
 from src.nl.schema import Clarification, Query
 
 MIN_NAME_SCORE = 85
+ARCHETYPES = list(PROTOTYPES)  # M1 archetype names; search filters on them
 
 SYSTEM = f"""You convert questions about NBA players into one JSON object (a query). You never answer the question.
 Current season: {LIVE_SEASON}-{(LIVE_SEASON + 1) % 100:02d} (season = start year {LIVE_SEASON}).
@@ -33,7 +36,9 @@ Intents:
 - contract: did a player justify his contract (past/current deal).
 - explain: why the model predicts something for a player (model: potential or salary).
 Rules: position is G, F or C (guard, forward, center; "big" = C, "wing" = F). Salaries in millions of USD
-("$15M" -> 15). "under 25" (age) -> age_max 24; "over 30" -> age_min 31. rank_by for search: value (default),
+("$15M" -> 15); salary bounds are the amounts as written ("more than $30M" -> salary_min_musd 30,
+"between $5M and $20M" -> 5 and 20). "under 25" (age) -> age_max 24; "over 30" -> age_min 31.
+archetype is one of: {", ".join(ARCHETYPES)} (copy the name exactly; "stretch bigs" -> "Stretch big"). rank_by for search: value (default),
 potential, bpm, salary (cheapest first), fair_gap (most underpaid first). Copy player names as written.
 Unknown or unmentioned fields are null. Output JSON only.
 Examples:
@@ -112,6 +117,8 @@ def parse(question: str, client: LLMClient, context: Query | None = None) -> Par
                      "or filters (e.g. 'best guards under 25 earning less than $15M')."),
             error=error)
 
+    if q.archetype:
+        q = q.model_copy(update={"archetype": canonical_archetype(q.archetype)})
     if q.player is None:
         return Parsed(q, attempts=attempt, source=source)
     res = resolve_player(q.player)
@@ -119,6 +126,16 @@ def parse(question: str, client: LLMClient, context: Query | None = None) -> Par
         return res
     pid, name = res
     return Parsed(q.model_copy(update={"player": name}), pid, name, attempt, source)
+
+
+def canonical_archetype(name: str) -> str:
+    """Map what the model wrote ("3-and-D", "playmaking", "stretch bigs", "strech big") to an M1 archetype name."""
+    low = name.lower().strip()
+    hits = [a for a in ARCHETYPES if low in a.lower() or a.lower() in low]
+    if hits:  # several ("big", "scorer"): keep the word, the search filter matches all of them
+        return hits[0] if len(hits) == 1 else name
+    best = process.extractOne(low, [a.lower() for a in ARCHETYPES], scorer=fuzz.ratio)  # typos only
+    return ARCHETYPES[best[2]] if best and best[1] >= 80 else name
 
 
 def _keyword_fallback(question: str) -> Query | None:

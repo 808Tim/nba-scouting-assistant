@@ -117,6 +117,22 @@ def test_offline_answer_per_intent(question, intent):
     assert r["answer"].startswith("Understood:") and r["facts"]
 
 
+@pytest.mark.parametrize("written, name", [
+    ("3-and-D", "3-and-D wing"), ("playmaking", "Playmaking guard"), ("stretch bigs", "Stretch big"),
+    ("strech big", "Stretch big"), ("big", "big"),  # several bigs: kept, the search filter matches all
+])
+def test_archetype_canonical(written, name):
+    assert parser.canonical_archetype(written) == name
+
+
+def test_contract_of_a_given_season():
+    """'his 2020 extension': the contract is picked by signing season (ids are strings like '1627732_2020')."""
+    a = Assistant(MockClient(parse_fn=lambda t: {"intent": "contract", "player": "Ben Simmons", "contract_season": 2020}))
+    r = a.ask("Did Ben Simmons live up to his 2020 extension?")
+    assert r["type"] == "answer", r.get("message")
+    assert any(f["label"] == "contract signed" and f["value"] == 2020 for f in r["facts"])
+
+
 def test_session_context_kept():
     a = Assistant(offline_client())
     a.ask("best guards under 25", session_id="s")
