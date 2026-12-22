@@ -74,7 +74,7 @@ The served `verdict` applies the spec 0.8 / 1.2 thresholds to the spec league-wi
 **What the table shows:**
 - P2 ties the salary-rank baseline and is 2.3 points above always `fair`, which is 3 contracts. That is not a meaningful gain.
 - The earlier tier-adjusted default (72.4% on the old holdout) was withdrawn, because that holdout was circular.
-- **Manual review of 20 hand-picked contracts:** the spec verdict matches 10/20 (50%) and the salary-rank baseline matches 15/20 (75%). These labels are **AI-generated first drafts**, not a human review, so this result only describes these examples.
+- **Manual review of 20 hand-picked contracts:** the spec verdict matches 10/20 (50%) and the salary-rank baseline matches 15/20 (75%). The labels were drafted with AI and reviewed by a team member, who kept all 20. The set is small and hand-picked, so this result only describes these examples.
 
 Details: `reports/p2_salary_rank_review_summary.md`.
 
@@ -92,7 +92,7 @@ Details: `reports/p2_salary_rank_review_summary.md`.
 
 **P2**
 - **Weak verdict:** no method clearly beats the majority label on the forward label.
-- **Draft manual labels:** the 20 manual labels are AI drafts and must be reviewed by a person.
+- **Manual labels:** small hand-picked set, labels drafted with AI and reviewed by one team member.
 
 **Notebooks**
 - Running `notebooks/03_m3.ipynb` from the top retrains M3 (cell 5). The final-test section only reads the saved JSON, and checks that the registered version has not changed.
