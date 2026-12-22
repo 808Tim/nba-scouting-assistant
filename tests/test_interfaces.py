@@ -100,7 +100,7 @@ def test_p1():
     for analog in r["analogs"]:
         peer = draft_rows.loc[analog["bref_id"]]
         assert abs(float(peer["draft_pick"]) - 10) <= 5
-        assert int(peer["draft_year"]) + 5 <= LIVE_SEASON
+        assert int(peer["draft_year"]) + 2 <= LIVE_SEASON - 1
 
 
 def test_not_found():

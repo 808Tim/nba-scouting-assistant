@@ -134,16 +134,39 @@ def _shift_played_bpm(bpm: float, minutes: float, shift: float) -> float:
     return float(bpm + shift)
 
 
+def _replacement_adjusted_bpm(bpm, minutes, row_exists: bool = True) -> float:
+    """Use replacement BPM for a missing season row or a season under 250 minutes."""
+    if not row_exists or pd.isna(minutes) or pd.isna(bpm):
+        return float(data.REPLACEMENT_BPM)
+    try:
+        bpm, minutes = float(bpm), float(minutes)
+    except (TypeError, ValueError):
+        return float(data.REPLACEMENT_BPM)
+    if not np.isfinite(minutes) or minutes < 250 or not np.isfinite(bpm):
+        return float(data.REPLACEMENT_BPM)
+    return bpm
+
+
 @lru_cache(maxsize=1)
 def _slot_history() -> pd.DataFrame:
-    """Year-three outcomes for historical draft slots, including IDs needed for verdicts."""
-    players = data.bref_players().dropna(subset=["draft_year", "draft_pick"])
-    history = players[["bref_id", "draft_year", "draft_pick"]].merge(
-        data.bref_season()[["bref_id", "season", "bpm", "mp"]], on="bref_id", how="inner")
-    history = history[history["season"] == history["draft_year"] + 2].copy()
-    usable = history["mp"].fillna(0).ge(250) & history["bpm"].notna()
-    history["year3_bpm"] = np.where(usable, history["bpm"], data.REPLACEMENT_BPM)
-    return history[["bref_id", "draft_year", "draft_pick", "year3_bpm"]]
+    """All draft records with year-three BPM when recorded, plus row-presence status."""
+    players = (data.bref_players().dropna(subset=["bref_id", "draft_year", "draft_pick"])
+               [["bref_id", "draft_year", "draft_pick"]].drop_duplicates("bref_id"))
+    seasons = data.bref_season().drop_duplicates(["bref_id", "season"])
+    year3 = seasons[["bref_id", "season", "bpm", "mp"]].copy()
+    year3["draft_year"] = pd.to_numeric(year3["season"], errors="coerce") - 2
+    year3["year3_row_exists"] = True
+    history = players.merge(year3[["bref_id", "draft_year", "bpm", "mp", "year3_row_exists"]],
+                            on=["bref_id", "draft_year"], how="left")
+    history["year3_row_exists"] = history["year3_row_exists"].fillna(False).astype(bool)
+    history["year3_bpm"] = [
+        _replacement_adjusted_bpm(bpm, mp, row_exists)
+        for bpm, mp, row_exists in zip(history["bpm"], history["mp"], history["year3_row_exists"])
+    ]
+    history["year3_minutes"] = np.where(
+        history["year3_row_exists"], pd.to_numeric(history["mp"], errors="coerce").fillna(0), 0.0)
+    return history[["bref_id", "draft_year", "draft_pick", "year3_bpm",
+                    "year3_row_exists", "year3_minutes"]]
 
 
 def _slot_interval(pick: int, as_of: int, history: pd.DataFrame) -> tuple[float, float] | None:
@@ -159,6 +182,8 @@ def _slot_percentiles(pick: int, as_of: int, history: pd.DataFrame) -> tuple[flo
         history["draft_year"].le(last_known_draft)
         & (history["draft_pick"] - pick).abs().le(PICK_TOL)
     ]
+    if "year3_row_exists" in peers:
+        peers = peers[peers["year3_row_exists"]]
     if peers.empty:
         return None
     low, median, high = np.percentile(peers["year3_bpm"].to_numpy(float), [10, 50, 90])
@@ -480,22 +505,40 @@ def simulate_p1(player_id: int | None = None, profile: dict | None = None) -> di
 
 
 def _slot_peers(pick: int, as_of_year: int) -> pd.DataFrame:
-    """Return exactly the nearby peers used by the historical slot percentile baseline."""
-    last_known_draft = min(LIVE_SEASON - YEARS, int(as_of_year) - YEARS)
+    """Return every nearby draft record with a year-three outcome known as of the date."""
     history = _slot_history()
+    completed_through = min(int(as_of_year), LIVE_SEASON - 1)
+    first_covered_year = int(pd.to_numeric(data.bref_season()["season"], errors="coerce").min())
     peers = history[
-        history["draft_year"].le(last_known_draft)
+        history["draft_year"].le(int(as_of_year))
+        & (history["draft_year"] + 2).between(first_covered_year, completed_through)
         & (history["draft_pick"] - int(pick)).abs().le(PICK_TOL)
-    ][["bref_id", "draft_year", "draft_pick"]].drop_duplicates("bref_id")
+    ][["bref_id", "draft_year", "draft_pick", "year3_bpm",
+       "year3_row_exists", "year3_minutes"]].drop_duplicates("bref_id")
     return peers.sort_values(["draft_pick", "draft_year", "bref_id"],
                              ascending=[True, False, True]).reset_index(drop=True)
 
 
-def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None = None) -> dict:
-    """Build the public result from nearby draft slots with five known outcome years."""
+def _slot_peers_rows_only(pick: int, as_of_year: int) -> pd.DataFrame:
+    """Reproduce the old row-only, five-completed-year peer selection for comparison."""
+    last_known_draft = min(LIVE_SEASON - YEARS, int(as_of_year) - YEARS)
+    history = _slot_history()
+    return history[
+        history["year3_row_exists"]
+        & history["draft_year"].le(last_known_draft)
+        & (history["draft_pick"] - int(pick)).abs().le(PICK_TOL)
+    ][["bref_id", "draft_year", "draft_pick", "year3_bpm",
+       "year3_row_exists", "year3_minutes"]].sort_values(
+           ["draft_pick", "draft_year", "bref_id"], ascending=[True, False, True]
+       ).reset_index(drop=True)
+
+
+def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None = None,
+                            peers: pd.DataFrame | None = None) -> dict:
+    """Build a slot-peer result; absent year-three players are replacement in every year."""
     pick, _, _, _ = _rookie(player_id, profile)
     as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
-    peers = _slot_peers(pick, as_of)
+    peers = _slot_peers(pick, as_of) if peers is None else peers.copy()
     if peers.empty:
         raise data.PlayerNotFound((player_id if player_id is not None else profile,
                                    "no completed slot peers"))
@@ -509,14 +552,24 @@ def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None =
     fair_shares = np.full((n, YEARS), np.nan, dtype=float)
     bref = data.bref_season().drop_duplicates(["bref_id", "season"]).set_index(["bref_id", "season"])
     actual_share = _salary_share()
-    keys = [(bid, draft + year) for bid, draft in zip(peer_ids, peer_years)
-            for year in range(YEARS)]
+    year3_row_exists = (peers["year3_row_exists"].fillna(False).to_numpy(bool)
+                        if "year3_row_exists" in peers else np.ones(n, dtype=bool))
+    known_outcomes = np.ones((n, YEARS), dtype=bool)
+    completed_through = min(as_of, LIVE_SEASON - 1)
+    keys = [(bid, draft + year) for i, (bid, draft) in enumerate(zip(peer_ids, peer_years))
+            if year3_row_exists[i] for year in range(YEARS) if draft + year <= completed_through]
     fair_share = _fair_share_map(keys)
     id_map = data.bref_to_player_id().drop_duplicates("bref_id").set_index("bref_id")["player_id"].to_dict()
 
     for i, (bid, draft) in enumerate(zip(peer_ids, peer_years)):
+        if not year3_row_exists[i]:
+            # No year-three row means this draft record is a bust for all five horizons.
+            continue
         for year in range(YEARS):
             season = draft + year
+            if season > completed_through:
+                known_outcomes[i, year] = False
+                continue
             key = (bid, season)
             if key in bref.index:
                 row = bref.loc[key]
@@ -524,42 +577,53 @@ def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None =
                     row = row.iloc[0]
                 mp = float(row["mp"]) if pd.notna(row["mp"]) else 0.0
                 minutes[i, year] = max(mp, 0.0)
-                if mp >= 250 and pd.notna(row["bpm"]):
-                    bpm[i, year] = float(row["bpm"])
+                bpm[i, year] = _replacement_adjusted_bpm(row["bpm"], mp, row_exists=True)
             market_shares[i, year] = actual_share.get(key, np.nan)
             fair_shares[i, year] = fair_share.get(key, market_shares[i, year])
 
-    value_map = _value_map({draft + year for draft in peer_years for year in range(YEARS)})
+    completed_seasons = {
+        draft + year for i, draft in enumerate(peer_years) if year3_row_exists[i]
+        for year in range(YEARS) if draft + year <= completed_through
+    }
+    value_map = _value_map(completed_seasons)
     years = []
     vpd_values = []
     league_median = _league_vi_median()
     for year in range(YEARS):
-        p10, p50, p90 = np.percentile(bpm[:, year], [10, 50, 90])
-        fair_row = fair_shares[:, year]
+        eligible = known_outcomes[:, year]
+        if not eligible.any():
+            eligible = np.ones(n, dtype=bool)
+        horizon_bpm = bpm[eligible, year]
+        p10, p50, p90 = np.percentile(horizon_bpm, [10, 50, 90])
+        fair_row = fair_shares[eligible, year]
         if not np.isfinite(fair_row).any():
-            fallback = float(np.nanmedian(fair_shares)) if np.isfinite(fair_shares).any() else 0.03
-            fair_row = np.full(n, fallback)
+            all_fair = fair_shares[eligible]
+            fallback = float(np.nanmedian(all_fair)) if np.isfinite(all_fair).any() else 0.03
+            fair_row = np.full(int(eligible.sum()), fallback)
         else:
             fallback = float(np.nanmedian(fair_row))
             fair_row = np.where(np.isfinite(fair_row), fair_row, fallback)
         fair_row = np.clip(fair_row, 0.001, 0.55)
-        share_row = market_shares[:, year]
+        share_row = market_shares[eligible, year]
         salary_share_p50 = (float(np.nanmedian(share_row)) if np.isfinite(share_row).any()
                             else float(np.median(fair_row)))
         fair_usd = float(np.median(fair_row) * data.cap_now())
-        min_p50 = float(np.median(minutes[:, year]))
+        min_p50 = float(np.median(minutes[eligible, year]))
         years.append({"year": year + 1, "bpm_p10": float(p10), "bpm_p50": float(p50),
                       "bpm_p90": float(p90), "min_p50": min_p50,
                       "salary_share_p50": salary_share_p50, "fair_usd": fair_usd})
 
-        raw_proxy = ((bpm[:, year] - data.REPLACEMENT_BPM)
-                     * (minutes[:, year] / FULL_SEASON_MIN) / fair_row)
+        raw_proxy = ((horizon_bpm - data.REPLACEMENT_BPM)
+                     * (minutes[eligible, year] / FULL_SEASON_MIN) / fair_row)
         proxy = raw_proxy / league_median
-        for i, (bid, draft) in enumerate(zip(peer_ids, peer_years)):
+        for out_i, i in enumerate(np.flatnonzero(eligible)):
+            if not year3_row_exists[i]:
+                continue
+            bid, draft = peer_ids[i], peer_years[i]
             player = id_map.get(bid)
             vi = value_map.get((int(player), draft + year)) if player is not None else None
             if vi is not None and np.isfinite(vi):
-                proxy[i] = vi
+                proxy[out_i] = vi
         if np.isfinite(proxy).any():
             vpd_values.append(float(np.nanmedian(proxy)))
 
@@ -570,6 +634,13 @@ def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None =
             "share_below_repl_y3": share_below, "verdict": verdict,
             "analogs": [{"bref_id": bid, "draft_year": draft}
                         for bid, draft in zip(peer_ids, peer_years)]}
+
+
+def _simulate_slot_rows_only(player_id: int | None = None, profile: dict | None = None) -> dict:
+    """Old row-only five-year slot version, retained to quantify survivorship bias."""
+    pick, _, _, _ = _rookie(player_id, profile)
+    as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
+    return _simulate_slot_baseline(player_id, profile, _slot_peers_rows_only(pick, as_of))
 
 
 def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:

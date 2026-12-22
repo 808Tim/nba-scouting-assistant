@@ -117,28 +117,61 @@ def test_non_played_season_stays_at_replacement_despite_shift():
     assert p1_simulator._shift_played_bpm(-0.5, 300, 5.0) == 4.5
 
 
-def test_slot_peers_exclude_cohorts_without_known_five_year_outcomes(monkeypatch):
+def test_slot_history_keeps_no_year_three_row_as_replacement(monkeypatch):
+    players = pd.DataFrame({
+        "bref_id": ["recorded-low-minutes", "no-year-three-row"],
+        "draft_year": [2010, 2010], "draft_pick": [3, 4],
+    })
+    seasons = pd.DataFrame({
+        "bref_id": ["recorded-low-minutes", "no-year-three-row"],
+        "season": [2012, 2011], "bpm": [5.0, 9.0], "mp": [100.0, 500.0],
+    })
+    monkeypatch.setattr(p1_simulator.data, "bref_players", lambda: players)
+    monkeypatch.setattr(p1_simulator.data, "bref_season", lambda: seasons)
+    p1_simulator._slot_history.cache_clear()
+
+    try:
+        history = p1_simulator._slot_history().set_index("bref_id")
+    finally:
+        p1_simulator._slot_history.cache_clear()
+
+    assert set(history.index) == {"recorded-low-minutes", "no-year-three-row"}
+    assert history.loc["recorded-low-minutes", "year3_row_exists"]
+    assert history.loc["recorded-low-minutes", "year3_bpm"] == p1_simulator.data.REPLACEMENT_BPM
+    assert not history.loc["no-year-three-row", "year3_row_exists"]
+    assert history.loc["no-year-three-row", "year3_bpm"] == p1_simulator.data.REPLACEMENT_BPM
+    assert history.loc["no-year-three-row", "year3_minutes"] == 0.0
+
+
+def test_slot_peers_include_all_known_year_three_draftees_only(monkeypatch):
     history = pd.DataFrame({
-        "bref_id": ["old", "known", "unknown", "wrong_pick"],
-        "draft_year": [2010, 2011, 2012, 2011],
-        "draft_pick": [3, 8, 3, 9],
-        "year3_bpm": [0.0, 1.0, 2.0, 3.0],
+        "bref_id": ["old", "bust", "last-known", "unknown", "wrong-pick"],
+        "draft_year": [2010, 2011, 2014, 2015, 2012],
+        "draft_pick": [3, 8, 3, 3, 9],
+        "year3_bpm": [0.0, -2.0, 2.0, -2.0, 3.0],
+        "year3_row_exists": [True, False, True, False, True],
+        "year3_minutes": [300.0, 0.0, 400.0, 0.0, 300.0],
     })
     monkeypatch.setattr(p1_simulator, "_slot_history", lambda: history)
+    monkeypatch.setattr(p1_simulator.data, "bref_season", lambda: pd.DataFrame({"season": [2000, 2016]}))
 
     peers = p1_simulator._slot_peers(3, as_of_year=2016)
 
-    assert set(peers.bref_id) == {"old", "known"}
-    assert (peers.draft_year + p1_simulator.YEARS <= 2016).all()
+    assert set(peers.bref_id) == {"old", "bust", "last-known"}
+    assert "unknown" not in set(peers.bref_id)
+    assert "wrong-pick" not in set(peers.bref_id)
+    assert (peers.draft_year + 2 <= 2016).all()
 
 
 def test_simulate_serves_five_year_slot_baseline_with_existing_schema(monkeypatch):
     peers = pd.DataFrame({
         "bref_id": ["a", "b"], "draft_year": [2010, 2011], "draft_pick": [3, 4],
+        "year3_row_exists": [True, False], "year3_bpm": [2.0, -2.0],
+        "year3_minutes": [300.0, 0.0],
     })
     season_rows = []
     for bid, draft, values in [("a", 2010, [(2.0, 300.0)] * 5),
-                               ("b", 2011, [(4.0, 400.0)] * 5)]:
+                               ("b", 2011, [(20.0, 500.0)] * 5)]:
         for year, (bpm, minutes) in enumerate(values):
             season_rows.append({"bref_id": bid, "season": draft + year,
                                 "bpm": bpm, "mp": minutes})
@@ -170,8 +203,10 @@ def test_simulate_serves_five_year_slot_baseline_with_existing_schema(monkeypatc
         assert set(year) == {"year", "bpm_p10", "bpm_p50", "bpm_p90", "min_p50",
                              "salary_share_p50", "fair_usd"}
         assert year["bpm_p10"] <= year["bpm_p50"] <= year["bpm_p90"]
-        assert np.isclose(year["salary_share_p50"], 0.15)
+        assert year["bpm_p50"] == 0.0  # no-year-three player is replacement across all five years
+        assert year["min_p50"] == 150.0  # no-year-three player contributes zero minutes
         assert np.isclose(year["fair_usd"], 15.0)
+    assert result["share_below_repl_y3"] == 0.5
 
 
 def test_simulate_p1_still_runs(monkeypatch):
