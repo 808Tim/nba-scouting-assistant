@@ -142,3 +142,19 @@ def test_all_drivers_sum_to_the_live_prediction(live, model):
     d = explain.top_drivers(int(x["player_id"].iloc[0]), LIVE_SEASON, model, n=len(explain.GROUPS))
     base = explain.contributions(pipe, x)[1]
     assert base + sum(g["phi"] for g in d) == pytest.approx(explain.model_output(pipe, x)[0], abs=1e-6)
+
+
+def test_m3_rows_loads_m3_before_its_features(monkeypatch):
+    """Regression: on a first run (no M3 artifact) feature_matrix returned the PPG fallback columns because
+    M3 was trained only after it. No real training here: both calls are replaced and their order recorded."""
+    calls = []
+    monkeypatch.setattr(explain, "m3_model", lambda: calls.append("m3_model") or {})
+
+    def fake_feature_matrix(ids, season):
+        calls.append("feature_matrix")
+        return pd.DataFrame({"x": [1.0] * len(ids)}, index=ids)
+
+    monkeypatch.setattr(explain.m3_salary, "feature_matrix", fake_feature_matrix)
+    out = explain.m3_rows([7, 3], 2024)
+    assert calls == ["m3_model", "feature_matrix"]
+    assert list(out.index) == [7, 3]
