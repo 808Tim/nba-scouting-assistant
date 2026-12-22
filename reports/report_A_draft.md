@@ -1,4 +1,4 @@
-# Players: data, features, M1, M2 and SHAP (draft)
+# Players: data, features, M1, M2 and SHAP of M2 and M3 (draft)
 
 *Unless marked as test, model results are on the validation seasons (2019-20 and 2020-21). The test seasons (2021-22 to 2023-24) were evaluated once, at the end, with frozen models; all details are in `final_metrics_A.md`. A season is named by its start year: 2019 means 2019-20.*
 
@@ -119,14 +119,16 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 - **Stability.** With three random seeds, both models keep the same five most important groups, on validation and on test.
 - **M2a** depends almost only on overall impact (1.26 BPM points on average; the next group has 0.13).
 - **M2b** depends on playing time (20 percentage points), then overall impact (9).
+- **M3** (role B's salary model, XGBoost) is explained the same way, in shares of the salary cap, on 442 players of 2024-25. It depends on playing time (3.1% of the cap on average), points per game (1.9%) and overall impact (1.4%). The parts add up within 2.5e-7 (allowed 1e-5, because XGBoost computes in single precision). The first three groups are the same for every seed; places 4 to 6 swap, so M3 passes the stability rule only with its 25% tolerance.
 
 **Examples from the live season (2026-27):**
 
 - **Cooper Flagg** (forecast BPM +6.7): mainly his high current impact, plus a small bonus for scoring and for being only 20.
 - **Victor Wembanyama** (+6.2): his current BPM of 16.2 explains nearly the whole forecast.
 - **Scoot Henderson** (-1.7): his current BPM of -5.9 pulls both forecasts down.
+- **Bradley Beal** (M3, 2024-25): his minutes and points raise his fair salary, his BPM of -1.1 lowers it. Fair: 13.5% of the cap; actual: 35.7%.
 
-*Figures: `shap_01_global_groups.png`, `shap_02_beeswarm_m2a.png`, `shap_03_beeswarm_m2b.png`, `shap_04_examples.png`, `final_shap_groups.png`*
+*Figures: `shap_01_global_groups.png`, `shap_02_beeswarm_m2a.png`, `shap_03_beeswarm_m2b.png`, `shap_04_examples.png`, `final_shap_groups.png`, `shap_05_m3_groups.png`, `shap_06_m3_examples.png`*
 
 ## 7. Limitations
 
@@ -174,7 +176,7 @@ SHAP splits a forecast into a starting value plus one contribution per feature. 
 - *Figure: `final_m2b_test.png`*
 
 **6. SHAP: every forecast comes with reasons**
-- BPM forecast: current impact; starter forecast: playing time
+- BPM forecast: current impact; starter forecast: playing time; fair salary (M3): playing time, points per game, impact
 - Same top-5 groups for three random seeds (near ties may swap)
-- Example: Flagg, Wembanyama, Henderson
+- Examples: Flagg, Wembanyama, Henderson; Beal's fair salary 13.5% of the cap against 35.7% actual
 - *Figure: `shap_04_examples.png`*

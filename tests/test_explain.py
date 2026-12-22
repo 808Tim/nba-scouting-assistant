@@ -67,6 +67,51 @@ def test_stability_accepts_near_ties_only():
     assert not explain.is_stable([a, moved])
 
 
+M3_SEASON = 2024  # awards of 2025 are not in the data yet
+
+
+@pytest.fixture(scope="module")
+def m3_x() -> pd.DataFrame:
+    ps = data.player_seasons()
+    ids = ps.loc[(ps["season"] == M3_SEASON) & ps["train_eligible"], "player_id"]
+    return explain.m3_rows(ids.tolist(), M3_SEASON)
+
+
+def test_m3_is_a_real_tree_model():
+    from src.models import m3_salary
+    assert not m3_salary.IS_STUB and explain.m3_model()["model_name"] in explain.M3_TREES
+
+
+def test_m3_additivity(m3_x):
+    """phi_0 + sum(phi) = M3 share before clipping, on every player with >= 250 minutes, also after grouping.
+
+    Tolerance explain.M3_ADDITIVITY_TOL (1e-5), not the 1e-6 of M2: XGBoost computes in single precision, the error
+    is 2.5e-7 on this Mac and may be larger with another summation order (other OS or build)."""
+    tol = explain.M3_ADDITIVITY_TOL
+    assert len(m3_x) >= 50
+    phi, base = explain.m3_contributions(m3_x)
+    out = explain.m3_output(m3_x)
+    np.testing.assert_allclose(base + phi.sum(axis=1), out, rtol=0, atol=tol)
+    np.testing.assert_allclose(base + explain.m3_by_group(phi).sum(axis=1), out, rtol=0, atol=tol)
+    pid = int(m3_x.index[0])
+    d = explain.top_drivers(pid, M3_SEASON, "m3", n=len(explain.M3_GROUPS))
+    assert base + sum(g["phi"] for g in d) == pytest.approx(out[0], abs=tol)
+
+
+def test_m3_groups_cover_every_input():
+    from src.models import m3_salary
+    groups = {c: explain.m3_group(c) for c in m3_salary.FEATURES}
+    assert set(groups.values()) == set(explain.M3_GROUPS) and set(explain.M3_GROUPS) - set(F.FEATURE_GROUPS) == {"scoring_volume"}
+    assert sorted(c for c, g in groups.items() if g == "scoring_volume") == ["t1_ppg", "t2_ppg"]
+    assert all(explain.m3_group(c) == "change" for c in m3_salary.FEATURES if c.startswith("delta_"))
+    assert explain.m3_group("missingindicator_t2_br_bpm") == "impact"
+
+
+def test_m3_top5_groups_stable_over_seeds(m3_x):
+    imp = explain.m3_seed_importance(m3_x)
+    assert len(imp) == 3 and explain.is_stable(imp), imp
+
+
 @pytest.mark.parametrize("model", explain.MODELS)
 def test_output_format(live, model):
     ids = [(int(p), LIVE_SEASON) for p in live["player_id"].sample(10, random_state=0)] + [(203999, 2020)]
