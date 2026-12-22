@@ -1,8 +1,11 @@
 """P1: draft-slot baseline product with retained P1 historical analog experiment.
 
-The product-facing ``simulate`` serves the historical draft-slot baseline. It uses
-all peers drafted within five picks whose five-year outcomes were known by the
-requested as-of date. ``simulate_p1`` retains the draft-day analog model for
+The product-facing ``simulate`` serves the historical draft-slot baseline. Peers are
+every pick within five slots of the full NBA draft list (``career_forecast.draft_list``),
+including draftees who never played an NBA game (id ``nba_<NBA person id>``, scored as
+replacement BPM with 0 minutes), whose year-three season was completed before draft
+day: the as-of season itself is not yet played, so the last usable season is
+``as_of - 1``. ``simulate_p1`` retains the draft-day analog model for
 evaluation. P1 cannot use M1's career-space similarity for draft prospects because M1 needs
 rookie-season outcomes. Instead, both player and profile requests rank analogs
 only by draft-day age, pick, height, weight, wingspan, and position. A profile
@@ -20,6 +23,7 @@ import pandas as pd
 from src import data
 from src.config import LIVE_SEASON
 from src.models import m2_potential, m3_salary, m4_value
+from src.tools import career_forecast
 
 IS_STUB = False
 N_ANALOGS = 25
@@ -147,11 +151,22 @@ def _replacement_adjusted_bpm(bpm, minutes, row_exists: bool = True) -> float:
     return bpm
 
 
+NEVER_PLAYED_PREFIX = "nba_"  # peer id of a draftee with no NBA game: "nba_<NBA person id>"
+
+
 @lru_cache(maxsize=1)
 def _slot_history() -> pd.DataFrame:
-    """All draft records with year-three BPM when recorded, plus row-presence status."""
-    players = (data.bref_players().dropna(subset=["bref_id", "draft_year", "draft_pick"])
-               [["bref_id", "draft_year", "draft_pick"]].drop_duplicates("bref_id"))
+    """Every NBA draft pick since 2000 with year-three BPM when recorded, plus row-presence status.
+
+    Built from the full NBA draft list (career_forecast.draft_list(), which also matches picks to B-Ref ids),
+    so draftees who never played in the NBA are included. They have no B-Ref id: their peer id is
+    "nba_<NBA person id>" (stable, unique, never a B-Ref id) and, having no year-three row, they count as
+    replacement BPM with zero minutes in every year. Pick numbers are the NBA's official ones."""
+    draft = career_forecast.draft_list()
+    peer_id = draft["bref_id"].where(draft["bref_id"].notna(),
+                                     NEVER_PLAYED_PREFIX + draft["person_id"].astype(str))
+    players = pd.DataFrame({"bref_id": peer_id.astype(str), "draft_year": draft["draft_year"].astype(int),
+                            "draft_pick": draft["pick"].astype(int)}).drop_duplicates("bref_id")
     seasons = data.bref_season().drop_duplicates(["bref_id", "season"])
     year3 = seasons[["bref_id", "season", "bpm", "mp"]].copy()
     year3["draft_year"] = pd.to_numeric(year3["season"], errors="coerce") - 2
@@ -305,11 +320,17 @@ def _salary_share() -> dict[tuple[str, int], float]:
             zip(ps["bref_id"], ps["season"], ps["salary_pct_cap"])}
 
 
-@lru_cache(maxsize=1)
-def _league_vi_median() -> float:
-    """Pre-M3-era fallback normalizer, using the project value formula on actual salaries."""
+def _completed_through(as_of_year: int) -> int:
+    """Last season completed on draft day of as_of_year (the as_of season itself is not played yet)."""
+    return min(int(as_of_year) - 1, LIVE_SEASON - 1)
+
+
+@lru_cache(maxsize=32)
+def _league_vi_median(through: int = LIVE_SEASON - 1) -> float:
+    """Pre-M3-era fallback normalizer, using the project value formula on actual salaries of the
+    completed seasons up to `through` only."""
     ps = data.player_seasons().drop(columns=["bref_id"], errors="ignore")
-    e = ps[ps["train_eligible"] & ps["salary_pct_cap"].notna()]
+    e = ps[ps["train_eligible"] & ps["salary_pct_cap"].notna() & (ps["season"] <= int(through))]
     raw = (e["br_bpm"].fillna(data.REPLACEMENT_BPM) - data.REPLACEMENT_BPM) * e["min_pct"] / e["salary_pct_cap"]
     value = float(np.nanmedian(raw))
     return value if np.isfinite(value) and abs(value) > 1e-12 else 1.0
@@ -469,7 +490,7 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
                       "fair_usd": fair_median * data.cap_now()})
 
         raw_proxy = (shifted_bpm[:, k] - data.REPLACEMENT_BPM) * (minutes[:, k] / FULL_SEASON_MIN) / fair_share_k
-        proxy = raw_proxy / _league_vi_median()
+        proxy = raw_proxy / _league_vi_median(_completed_through(as_of))
         for i, (bid, dy) in enumerate(zip(cand["bref_id"], cand["draft_year"])):
             player = id_map.get(bid)
             value = vi_table.get((int(player), int(dy) + k)) if player is not None else None
@@ -505,9 +526,12 @@ def simulate_p1(player_id: int | None = None, profile: dict | None = None) -> di
 
 
 def _slot_peers(pick: int, as_of_year: int) -> pd.DataFrame:
-    """Return every nearby draft record with a year-three outcome known as of the date."""
+    """Return every nearby draft record with a year-three outcome known as of the date.
+
+    On draft day (June of as_of_year) the as_of season has not been played: the last completed season is
+    as_of_year - 1."""
     history = _slot_history()
-    completed_through = min(int(as_of_year), LIVE_SEASON - 1)
+    completed_through = _completed_through(as_of_year)
     first_covered_year = int(pd.to_numeric(data.bref_season()["season"], errors="coerce").min())
     peers = history[
         history["draft_year"].le(int(as_of_year))
@@ -555,7 +579,7 @@ def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None =
     year3_row_exists = (peers["year3_row_exists"].fillna(False).to_numpy(bool)
                         if "year3_row_exists" in peers else np.ones(n, dtype=bool))
     known_outcomes = np.ones((n, YEARS), dtype=bool)
-    completed_through = min(as_of, LIVE_SEASON - 1)
+    completed_through = _completed_through(as_of)
     keys = [(bid, draft + year) for i, (bid, draft) in enumerate(zip(peer_ids, peer_years))
             if year3_row_exists[i] for year in range(YEARS) if draft + year <= completed_through]
     fair_share = _fair_share_map(keys)
@@ -588,7 +612,7 @@ def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None =
     value_map = _value_map(completed_seasons)
     years = []
     vpd_values = []
-    league_median = _league_vi_median()
+    league_median = _league_vi_median(completed_through)
     for year in range(YEARS):
         eligible = known_outcomes[:, year]
         if not eligible.any():

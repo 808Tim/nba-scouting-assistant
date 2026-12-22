@@ -96,7 +96,7 @@ def test_p1():
     assert all(y["bpm_p10"] <= y["bpm_p50"] <= y["bpm_p90"] for y in r["years"])
     assert r["verdict"] in {"TAKE", "DON'T TAKE"} and 0 <= r["share_below_repl_y3"] <= 1
     assert r["analogs"]
-    draft_rows = data.bref_players().set_index("bref_id")
+    draft_rows = p1._slot_history().set_index("bref_id")  # full draft list, never-played draftees included
     for analog in r["analogs"]:
         peer = draft_rows.loc[analog["bref_id"]]
         assert abs(float(peer["draft_pick"]) - 10) <= 5

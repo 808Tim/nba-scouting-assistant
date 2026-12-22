@@ -412,3 +412,49 @@ def fair_salary(player_id: int, season: int) -> dict:
     usd = share * data.cap_now()
     actual = None if pd.isna(r["salary_pct_cap"]) else float(r["salary_pct_cap"]) * data.cap_now()
     return {"share": share, "usd": usd, "actual": actual, "gap": None if actual is None else actual - usd}
+
+
+def final_test(version: str = "latest", n_boot: int = 2000, seed: int = 0) -> dict:
+    """Final evaluation of the registered M3, as it is, on market contracts signed in the test seasons.
+
+    Run once for the final report; nothing is refitted except the PPG baseline, which is fitted on the
+    same train + validation contracts (same flag policy) as the final M3 fit. MAE in % of cap; the 95%
+    interval of the MAE gain resamples players, because a player can sign more than one test contract."""
+    v = registry.latest_version("m3") if version == "latest" else version
+    payload, meta = registry.load("m3", v), registry.metrics("m3", v)
+    frame = _contract_frame(include_flagged=True)
+    train_lo = int(SEASONS["splits"]["m3"]["train"][0])
+    val_hi = int(SEASONS["splits"]["m3"]["val"][1])
+    test_lo, test_hi = map(int, SEASONS["splits"]["m3"]["test"])
+    fit = frame[frame["sign_season"].between(train_lo, val_hi)]
+    if meta["flags"] != "kept":
+        fit = fit[~fit["forced_split"].astype(bool) & ~fit["after_gap"].astype(bool)]
+    test = frame[frame["sign_season"].between(test_lo, test_hi)].reset_index(drop=True)
+    y = test["share"].to_numpy(float)
+    model = np.clip(payload["estimator"].predict(test[payload["features"]]), *SHARE_CLIP)
+    baseline = np.clip(_baseline().fit(fit[["t1_ppg"]], fit["share"].to_numpy(float)).predict(test[["t1_ppg"]]),
+                       *SHARE_CLIP)
+    err_m, err_b = np.abs(model - y), np.abs(baseline - y)
+
+    codes, players = pd.factorize(test["player_id"])
+    sums = np.bincount(codes, weights=err_b - err_m, minlength=len(players))
+    counts = np.bincount(codes, minlength=len(players)).astype(float)
+    draws = np.random.default_rng(seed).multinomial(len(players), np.full(len(players), 1 / len(players)),
+                                                    size=n_boot)
+    boot = (draws @ sums) / (draws @ counts)
+
+    by_type = {}
+    for kind, g in test.groupby("type"):
+        idx = g.index.to_numpy()
+        by_type[kind] = {"n": int(len(idx)), "mae_model_pct": float(100 * err_m[idx].mean()),
+                         "mae_baseline_pct": float(100 * err_b[idx].mean())}
+    return {"version": v, "model": payload["model_name"], "flags": meta["flags"],
+            "test_seasons": [test_lo, test_hi], "n_contracts": int(len(test)), "n_players": int(len(players)),
+            "baseline_fit_rows": int(len(fit)),
+            "mae_model_pct": float(100 * err_m.mean()), "mae_baseline_pct": float(100 * err_b.mean()),
+            "r2_model": float(r2_score(y, model)), "r2_baseline": float(r2_score(y, baseline)),
+            "gain_pct": float(100 * (err_b - err_m).mean()),
+            "gain_ci_pct": [float(100 * np.percentile(boot, 2.5)), float(100 * np.percentile(boot, 97.5))],
+            "validation_mae_pct": float(100 * meta["validation_mae"]),
+            "validation_baseline_mae_pct": float(100 * meta["baseline_validation_mae"]),
+            "validation_r2": float(meta["validation_r2"]), "by_type": by_type}
