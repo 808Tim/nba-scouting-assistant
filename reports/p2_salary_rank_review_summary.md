@@ -1,27 +1,34 @@
 # P2 contract review
 
-The 20 `manual_verdict` and `manual_reason` entries in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) are AI-generated first-draft suggestions, not a completed human review or ground truth. The project owner must review and edit these labels before submission. A short rationale is included for each contract. The notebook reads the labels from the CSV and recomputes the hit rates after edits; the figures below still use the current draft labels.
+The 20 `manual_verdict` and `manual_reason` entries in [p2_salary_rank_review.csv](./p2_salary_rank_review.csv) are AI-generated first-draft suggestions, not a completed human review or ground truth. The project owner must review and edit these labels before submission. The notebook reads the labels from the CSV and recomputes the manual-review hit rates after edits; the figures below still use the current draft labels.
 
-Against the current AI-generated draft labels, the **spec ratio verdict** matched 9 of 20 contracts (45.0%). The salary-rank baseline matched 12 of 20 (60.0%). This is a small, hand-selected set of well-known deals, so these hit rates are descriptive rather than a general performance estimate. Since the time-split evaluation below favored tier-adjusted verdicts, `check_contract` now keeps the spec ratio in `ratio` and returns the tier-adjusted verdict in `verdict`; `p2_default_verdict` in the CSV records that product result.
+Against the current AI-generated draft labels, the **spec ratio verdict** matched 9 of 20 contracts (45.0%). The salary-rank baseline matched 12 of 20 (60.0%). This small, hand-selected set is descriptive and is not used to select the product default.
 
 ## Max-contract ratio check
 
-The 16 max contracts had a mean spec P2 ratio of 0.481 and median of 0.513; 14/16 (87.5%) fell below the 0.8 overpaid cutoff. The four regular contracts had a mean of 0.841 and median of 0.875; 2/4 (50.0%) fell below 0.8. These selected manual examples motivated the holdout test below. The spec formula and 0.8/1.2 thresholds remain visible and unchanged.
+The 16 max contracts had a mean spec P2 ratio of 0.481 and median of 0.513; 14/16 (87.5%) fell below the 0.8 overpaid cutoff. The four regular contracts had a mean of 0.841 and median of 0.875; 2/4 (50.0%) fell below 0.8. These selected examples motivated evaluation of the tier helper; they do not determine the default.
 
-## Does P2 beat its baseline?
+## Independent forward-looking evaluation
 
-Yes, on the time-split holdout. Salary-share quintile edges were fitted using market contracts signed from 2014 through 2020 only. The frozen edges were 0.0437, 0.0761, 0.1149, and 0.1910 of cap. Evaluation used contracts signed from 2021 through 2025; 438 contracts had an objective label and valid predictions from all three methods.
+The label is based only on the next regular or max market contract: its `share` is compared with the current contract's `share`. A next deal signed in the current contract's final season or the following season is eligible. A next share at least 1.2 times the current share is `justified`; below 0.8 times is `overpaid`; otherwise it is `fair`. Labels do not use salary tiers, league $/WS, or the 20 draft manual labels. Tier quintile cut points are still fitted only on 2014-2020 market contracts.
 
-Objective labels use each player's average WS per completed contract season. Within the player's salary tier, at or above the holdout peer median is `justified`, below 80% of that median is `overpaid`, and the middle band is `fair`. The manual 20-player review was not used for this evaluation. All three methods were compared on the same 438 contracts:
+There were **130 contracts scored**, all in the 2021-2025 sign-season range and with valid predictions from all three methods. All methods and the majority-label reference use this same set. The most common forward label was `fair` (56/130).
 
-| Method | Objective-label hit rate | Max contracts overpaid |
+| Method | Hit rate | Correct / scored |
 |---|---:|---:|
-| Spec P2 ratio | 61.0% (267/438) | 79.1% (53/67) |
-| Tier-adjusted P2 | **72.4% (317/438)** | **32.8% (22/67)** |
-| Salary-rank baseline | 45.0% (197/438) | 29.9% (20/67) |
+| Spec P2 ratio verdict | 45.4% | 59 / 130 |
+| Tier-adjusted P2 verdict | 43.1% | 56 / 130 |
+| Salary-rank baseline | 45.4% | 59 / 130 |
+| Always predict `fair` (majority baseline) | 43.1% | 56 / 130 |
 
-Tier-adjusted P2 beats the salary-rank baseline and does not label most max contracts overpaid, so it is now the default `verdict`. The return schema is unchanged: `ratio` remains the original specification ratio, while `verdict` uses the same 0.8/1.2 thresholds on the tier-adjusted ratio. Per-contract holdout results are in [p2_tier_holdout.csv](./p2_tier_holdout.csv), and aggregate metrics are in [p2_tier_holdout_summary.csv](./p2_tier_holdout_summary.csv).
+**P2 does not beat its baseline on this evaluation.** Tier-adjusted P2 ties the majority baseline and scores below both spec P2 and the salary-rank baseline. The spec verdict ties the salary-rank baseline; neither beats the other here. Therefore `check_contract` uses the spec verdict by default. The tier-adjusted calculation remains an internal evaluation helper.
 
-## Deviation from brief
+The earlier 438-contract holdout was circular: its target compared each player's WS with the median WS inside that player's salary tier, while the tier-adjusted predictor also used within-tier rates. Its reported 72.4% tier-adjusted hit rate was therefore not independent evidence that the tier method generalizes. Treat the previous tier-holdout results as superseded; the notebook now generates the forward evaluation from source helpers. Row-level results are in [p2_forward_evaluation.csv](./p2_forward_evaluation.csv), with summary metrics in [p2_forward_evaluation_summary.csv](./p2_forward_evaluation_summary.csv).
 
-The default verdict uses season- and salary-tier-specific $/WS rates, with quintile boundaries fitted on 2014-2020 contracts. The spec ratio remains in the existing `ratio` field. `check_contract` returns `contract_id` as a string, for example `2544_2021`.
+## Meaning of `ratio` and `verdict` for Role C
+
+`check_contract` keeps the same return keys. `ratio` is the spec league-wide $/WS ratio; `verdict` applies the 0.8 / 1.2 spec thresholds to that same ratio, so the two are consistent. The tier-adjusted ratio is internal only and is not the product verdict.
+
+## Deviation from methodology doc
+
+The P2 output returns to the methodology's spec formula and thresholds for both `ratio` and `verdict`. This update adds a separate forward-contract evaluation target for model comparison; it does not replace the methodology formula. The previous tier-adjusted default is withdrawn because it did not beat the salary-rank baseline or spec P2 on the independent forward label. `check_contract` continues to return `contract_id` as `str` (for example, `2544_2021`).
