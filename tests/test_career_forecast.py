@@ -96,3 +96,90 @@ def test_pool_as_of_2016_sees_nothing_later(table, monkeypatch):
     # same rows as the full table restricted to s + 5 <= 2016
     full = table[table["season"] <= 2011].drop(columns="last_known").reset_index(drop=True)
     pd.testing.assert_frame_equal(pool.drop(columns="last_known"), full)
+
+
+# ---------------------------------------------------------------- step 2: forecast
+
+LEBRON, DURANT, SEXTON, WEMBY = 2544, 201142, 1629012, 1641705
+YEAR_KEYS = {"year", "season", "age", "p_in_league", "bpm", "mpg", "pts", "reb", "ast", "dbpm", "blk", "stl",
+             "salary_share", "salary_usd"}
+TRIPLES = ["bpm", "mpg", "pts", "reb", "ast", "dbpm", "blk", "stl", "salary_share", "salary_usd"]
+
+
+@pytest.fixture(scope="module")
+def typical():
+    return cf.forecast(SEXTON)
+
+
+def test_forecast_format(typical):
+    f = typical
+    assert {"player_id", "as_of", "age_now", "role", "current", "years", "analogs", "flags"} <= set(f)
+    assert f["player_id"] == SEXTON and f["as_of"] == LIVE_SEASON
+    assert f["role"] in {"offensive", "defensive"}
+    for key in ("bpm", "pts", "reb", "ast", "dbpm", "blk", "stl", "mpg"):
+        assert np.isfinite(f["current"][key])
+    assert [y["year"] for y in f["years"]] == [1, 2, 3, 4, 5]
+    for y in f["years"]:
+        assert YEAR_KEYS <= set(y)
+        assert y["season"] == LIVE_SEASON + y["year"]
+        for key in TRIPLES:
+            assert len(y[key]) == 3
+    assert len(f["analogs"]) == cf.K_ANALOGS
+    assert set(f["analogs"][0]) == {"bref_id", "name", "season", "age", "sim"}
+    sims = [a["sim"] for a in f["analogs"]]
+    assert sims == sorted(sims, reverse=True)
+    assert "salary_flat" in f["flags"]
+
+
+def test_quantiles_ordered_and_probabilities(typical):
+    for y in typical["years"]:
+        for key in TRIPLES + ["bpm_rule"]:
+            p10, p50, p90 = y[key]
+            assert p10 <= p50 <= p90
+        assert 0 <= y["p_in_league"] <= 1
+    p = [y["p_in_league"] for y in typical["years"]]
+    assert all(b <= a + 1e-12 for a, b in zip(p, p[1:]))
+
+
+def test_player_is_never_his_own_analog():
+    for pid in (SEXTON, WEMBY, DURANT):
+        f = cf.forecast(pid)
+        own = cf._bref_id(pid)
+        assert own not in {a["bref_id"] for a in f["analogs"]}
+        assert len({a["bref_id"] for a in f["analogs"]}) == len(f["analogs"])  # one season per analog
+
+
+def test_unknown_player():
+    with pytest.raises(data.PlayerNotFound):
+        cf.forecast(-1)
+
+
+def test_forecast_2016_sees_nothing_later(monkeypatch):
+    cf.clear_caches()
+    f = cf.forecast(DURANT, as_of=2016)
+    assert f["current"]["seasons"] == [2015, 2016]
+    assert max(a["season"] for a in f["analogs"]) <= 2011
+    assert [y["season"] for y in f["years"]] == list(range(2017, 2022))
+
+    bref = data.bref_season().copy()
+    bref.loc[bref["season"] > 2016, CF_POISON_COLS] = -12345.0
+    cf.clear_caches()
+    monkeypatch.setattr(cf.data, "bref_season", lambda: bref)
+    try:
+        poisoned = cf.forecast(DURANT, as_of=2016)
+    finally:
+        cf.clear_caches()
+    assert poisoned == f
+
+
+CF_POISON_COLS = ["bpm", "obpm", "dbpm", "mp", "pts", "trb", "ast", "stl", "blk", "age",
+                  "pts_per_100_poss", "usg_percent", "ts_percent"]
+
+
+def test_age_cap_lebron():
+    f = cf.forecast(LEBRON)  # 42 in 2026-27
+    assert f["age_now"] > 40 and f["years"] == [] and f["analogs"] == []
+    assert "age_cap" in f["flags"] and np.isfinite(f["current"]["bpm"])
+    f = cf.forecast(LEBRON, as_of=2022)  # 38 in 2022-23: forecast for 39 and 40 only
+    assert [y["age"] for y in f["years"]] == [39, 40]
+    assert "age_cap" in f["flags"]
