@@ -1,0 +1,50 @@
+{"id": 1, "question": "Which centers under 23 have the best value right now?", "expected": {"intent": "search", "position": "C", "age_max": 22}}
+{"id": 2, "question": "List the 10 most underpaid forwards in the league", "expected": {"intent": "search", "position": "F", "limit": 10, "rank_by": "fair_gap"}}
+{"id": 3, "question": "Cheapest guards older than 30", "expected": {"intent": "search", "position": "G", "age_min": 31, "rank_by": "salary"}}
+{"id": 4, "question": "Show me stretch bigs earning between $5M and $20M", "expected": {"intent": "search", "position": "C", "archetype": "stretch big", "salary_min_musd": 5, "salary_max_musd": 20}}
+{"id": 5, "question": "Young players with the highest upside, 21 or younger", "expected": {"intent": "search", "age_max": 21, "rank_by": "potential"}}
+{"id": 6, "question": "Top 5 3-and-D wings making less than 10 million", "expected": {"intent": "search", "position": "F", "archetype": "3-and-D wing", "salary_max_musd": 10, "limit": 5}}
+{"id": 7, "question": "Who has the best BPM among guards this season?", "expected": {"intent": "search", "position": "G", "rank_by": "bpm"}}
+{"id": 8, "question": "Best value players in 2024-25", "expected": {"intent": "search", "season": 2024}}
+{"id": 9, "question": "Find bargain rim-running bigs", "expected": {"intent": "search", "position": "C", "archetype": "rim-running big", "rank_by": "fair_gap"}}
+{"id": 10, "question": "I need a playmaking guard under $25M, who's the best option?", "expected": {"intent": "search", "position": "G", "archetype": "playmaking guard", "salary_max_musd": 25}}
+{"id": 11, "question": "forwards over 28 paid more than 30M ranked by value", "expected": {"intent": "search", "position": "F", "age_min": 29, "salary_min_musd": 30}}
+{"id": 12, "question": "Who plays like Shai Gilgeous-Alexander?", "expected": {"intent": "similar", "player": "Shai Gilgeous-Alexander"}}
+{"id": 13, "question": "Give me 3 cheaper alternatives to Domantas Sabonis", "expected": {"intent": "similar", "player": "Domantas Sabonis", "k": 3, "cheaper_than": true}}
+{"id": 14, "question": "Players with a game similar to Chet Holmgren", "expected": {"intent": "similar", "player": "Chet Holmgren"}}
+{"id": 15, "question": "We can't afford Mikal Bridges, who is a cheaper replacement?", "expected": {"intent": "similar", "player": "Mikal Bridges", "cheaper_than": true}}
+{"id": 16, "question": "Top 8 comps for Derrick White", "expected": {"intent": "similar", "player": "Derrick White", "k": 8}}
+{"id": 17, "question": "Find me the next Draymond Green", "expected": {"intent": "similar", "player": "Draymond Green"}}
+{"id": 18, "question": "Who are the closest matches to Luka Doncic's style?", "expected": {"intent": "similar", "player": "Luka Dončić"}}
+{"id": 19, "question": "Will Stephon Castle be a starter in two years?", "expected": {"intent": "potential", "player": "Stephon Castle"}}
+{"id": 20, "question": "What's Cooper Flagg's ceiling?", "expected": {"intent": "potential", "player": "Cooper Flagg"}}
+{"id": 21, "question": "Is Reed Sheppard going to develop into a real player?", "expected": {"intent": "potential", "player": "Reed Sheppard"}}
+{"id": 22, "question": "Project Jalen Green's BPM two seasons from now", "expected": {"intent": "potential", "player": "Jalen Green"}}
+{"id": 23, "question": "does matas buzelis have a future as a starter", "expected": {"intent": "potential", "player": "Matas Buzelis"}}
+{"id": 24, "question": "How much will Dyson Daniels improve?", "expected": {"intent": "potential", "player": "Dyson Daniels"}}
+{"id": 25, "question": "Is Zach LaVine overpaid?", "expected": {"intent": "salary", "player": "Zach LaVine"}}
+{"id": 26, "question": "What should Austin Reaves be making?", "expected": {"intent": "salary", "player": "Austin Reaves"}}
+{"id": 27, "question": "Fair salary for Tyler Herro", "expected": {"intent": "salary", "player": "Tyler Herro"}}
+{"id": 28, "question": "Is Jordan Poole underpaid or overpaid right now?", "expected": {"intent": "salary", "player": "Jordan Poole"}}
+{"id": 29, "question": "How much is Franz Wagner really worth?", "expected": {"intent": "salary", "player": "Franz Wagner"}}
+{"id": 30, "question": "Does Bam Adebayo deserve a max salary?", "expected": {"intent": "salary", "player": "Bam Adebayo"}}
+{"id": 31, "question": "What would a fair contract for Jaren Jackson Jr. look like in dollars?", "expected": {"intent": "salary", "player": "Jaren Jackson Jr."}}
+{"id": 32, "question": "Should we draft a 20 year old with the 12th pick?", "expected": {"intent": "simulate", "draft_pick": 12, "rookie_age": 20}}
+{"id": 33, "question": "What does the career of a number 1 overall pick usually look like?", "expected": {"intent": "simulate", "draft_pick": 1}}
+{"id": 34, "question": "Simulate Dylan Harper's career", "expected": {"intent": "simulate", "player": "Dylan Harper"}}
+{"id": 35, "question": "Is it worth taking a 22-year-old at pick 25?", "expected": {"intent": "simulate", "draft_pick": 25, "rookie_age": 22}}
+{"id": 36, "question": "Career scenarios for VJ Edgecombe", "expected": {"intent": "simulate", "player": "VJ Edgecombe"}}
+{"id": 37, "question": "Second pick, age 19: take or pass?", "expected": {"intent": "simulate", "draft_pick": 2, "rookie_age": 19}}
+{"id": 38, "question": "Did Ben Simmons live up to his 2020 extension?", "expected": {"intent": "contract", "player": "Ben Simmons", "contract_season": 2020}}
+{"id": 39, "question": "Was Klay Thompson's 2021 contract a mistake?", "expected": {"intent": "contract", "player": "Klay Thompson", "contract_season": 2021}}
+{"id": 40, "question": "Has Zion Williamson justified his contract?", "expected": {"intent": "contract", "player": "Zion Williamson"}}
+{"id": 41, "question": "Did Rudy Gobert earn his 2021 deal?", "expected": {"intent": "contract", "player": "Rudy Gobert", "contract_season": 2021}}
+{"id": 42, "question": "How did Andrew Wiggins's 2018 contract work out?", "expected": {"intent": "contract", "player": "Andrew Wiggins", "contract_season": 2018}}
+{"id": 43, "question": "Is Trae Young living up to his current contract?", "expected": {"intent": "contract", "player": "Trae Young"}}
+{"id": 44, "question": "Why does the model think Evan Mobley will improve?", "expected": {"intent": "explain", "player": "Evan Mobley", "model": "potential"}}
+{"id": 45, "question": "What drives Devin Booker's fair salary?", "expected": {"intent": "explain", "player": "Devin Booker", "model": "salary"}}
+{"id": 46, "question": "Explain Paolo Banchero's potential projection", "expected": {"intent": "explain", "player": "Paolo Banchero", "model": "potential"}}
+{"id": 47, "question": "Why is Desmond Bane rated as underpaid?", "expected": {"intent": "explain", "player": "Desmond Bane", "model": "salary"}}
+{"id": 48, "question": "What makes Scottie Barnes's predicted BPM so high?", "expected": {"intent": "explain", "player": "Scottie Barnes", "model": "potential"}}
+{"id": 49, "question": "What's the weather in Chicago tomorrow?", "expected": {"refuse": true}}
+{"id": 50, "question": "Is Michael Jordanson overpaid?", "expected": {"refuse": true}}
