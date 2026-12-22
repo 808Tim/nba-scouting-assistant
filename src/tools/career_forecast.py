@@ -107,16 +107,23 @@ def trajectories(as_of: int) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- step 2: analogs and forecast
 
+# Frozen in step 3 after tuning on the dev as-of years 2008-2010 (reports/career_forecast_backtest.md): the best
+# of 162 grid points (k=50, weights 0.5/2/2, blended analog base) beat these defaults by 0.008 MAE, 95% CI by player
+# [-0.005, 0.021], within noise, so the defaults are kept.
 K_ANALOGS = 30
+DEFAULT_WEIGHTS = {"style": 1.0, "bpm": 1.0, "minutes": 1.0}  # block weights; each block has total weight 1
+ANALOG_BLEND = False  # analog base: its season s alone (False) or s-1 and s blended like the player (True)
+
 MIN_ANALOGS = 15
+MIN_SURVIVORS = 5
 AGE_WINDOW, AGE_WINDOW_WIDE = 1, 2
 MAX_AGE = 40  # age on Feb 1; no forecast for seasons beyond it
 FULL_SEASON_GAMES = 82
 QUANTILES = (0.1, 0.5, 0.9)
-# block weights of the distance; each block has total weight 1, whatever its number of columns
-DEFAULT_WEIGHTS = {"style": 1.0, "bpm": 1.0, "minutes": 1.0}
+BLOCKS = ("style", "bpm", "minutes")
 DEFENSIVE_ARCHETYPES = {"Rim-running big", "Traditional big", "3-and-D wing", "Energy wing"}
-# output name -> trajectory column; the forecast is conditional on playing in that season
+# output name -> trajectory column. Shown triples are conditional on a regular role in that season
+# (>= 250 minutes): "if he plays a regular role".
 SHOWN = {"bpm": "bpm", "mpg": "mpg", "pts": "pts_pg", "reb": "reb_pg", "ast": "ast_pg",
          "dbpm": "dbpm", "blk": "blk_pg", "stl": "stl_pg"}
 TOTALS = ["g", "gs", "mp", "vorp", "ws"]  # scaled to an 82-game pace in the live season
@@ -126,6 +133,10 @@ RATES = ["mpg", "pts_pg", "reb_pg", "ast_pg", "stl_pg", "blk_pg", "bpm", "obpm",
 def _career_cols() -> list[str]:
     from src.models import m1_similarity as m1
     return list(m1.CAREER_COLS)
+
+
+def _profile_cols() -> list[str]:
+    return RATES + TOTALS + ["min_share"] + _career_cols()
 
 
 @lru_cache(maxsize=None)
@@ -155,26 +166,6 @@ def _season_games(bref: pd.DataFrame) -> pd.Series:
     return g
 
 
-@lru_cache(maxsize=None)
-def _pool(as_of: int) -> dict:
-    """Analog pool at as_of: trajectories(<= LAST_KNOWN) with >= 250 base minutes, and its distance matrix."""
-    known = min(as_of, LAST_KNOWN)
-    bref = data.bref_season()
-    bref = bref[bref["season"] <= known]
-    pool = trajectories(known)
-    pool = pool[pool["mp"] >= MIN_MP_BPM].reset_index(drop=True)
-    style_rows = bref.set_index(["bref_id", "season"]).loc[list(zip(pool["bref_id"], pool["season"])),
-                                                           _career_cols()]
-    space = _style_space(as_of)
-    style = space.transform(style_rows.astype(float).reset_index(drop=True))
-    pool["min_share"] = pool["mp"] / (pool["season"].map(_season_games(bref)) * 48)
-    raw = {"style": style, "bpm": pool[["bpm"]].to_numpy(float), "minutes": pool[["min_share"]].to_numpy(float)}
-    mean = {b: np.nanmean(v, axis=0) for b, v in raw.items()}
-    std = {b: np.nanstd(v, axis=0) for b, v in raw.items()}
-    z = {b: np.nan_to_num((v - mean[b]) / std[b]) for b, v in raw.items()}
-    return {"rows": pool, "z": z, "mean": mean, "std": std, "space": space}
-
-
 def _live_factor(bref_live: pd.DataFrame) -> pd.Series:
     """82 / games the team has played so far, per bref_id (as M2): the most games of any one-team player
     of the team; a traded player gets the season median. Never below 1."""
@@ -182,6 +173,164 @@ def _live_factor(bref_live: pd.DataFrame) -> pd.Series:
     team_games = one.groupby("team")["g"].max()
     games = bref_live["team"].map(team_games).where(~bref_live["traded"], team_games.median())
     return (FULL_SEASON_GAMES / games).clip(lower=1).set_axis(bref_live["bref_id"])
+
+
+def _season_frame(bref: pd.DataFrame) -> pd.DataFrame:
+    """One profile row per played season: rates, totals and minutes share (live season scaled to 82
+    games), style columns, and the blend weight = minutes actually played."""
+    st = _season_stats(bref)
+    style = bref.loc[bref["g"] >= 1, ["bref_id", "season", *_career_cols()]]
+    st = st.merge(style, on=["bref_id", "season"], how="left")
+    st["weight"] = st["mp"]
+    live = (st["season"] == LIVE_SEASON).to_numpy()
+    if live.any():
+        f = st.loc[live, "bref_id"].map(_live_factor(bref[bref["season"] == LIVE_SEASON])).fillna(1.0)
+        st.loc[live, TOTALS] = st.loc[live, TOTALS].mul(f.to_numpy(), axis=0)
+    st["min_share"] = st["mp"] / (st["season"].map(_season_games(bref)) * 48)
+    return st.set_index(["bref_id", "season"])
+
+
+def base_profiles(bref: pd.DataFrame, keys: pd.DataFrame, blend: bool = True) -> pd.DataFrame:
+    """Profile of each (bref_id, season) key from `bref` (pass only seasons the caller may see).
+
+    blend=True: seasons s-1 and s, averaged with weights = minutes played (a missing value or season
+    is skipped); blend=False: season s alone. `age` is the age in season s, NaN if no usable row."""
+    st = _season_frame(bref)
+    cols = _profile_cols()
+    keys = keys[["bref_id", "season"]].reset_index(drop=True)
+    num = np.zeros((len(keys), len(cols)))
+    den = np.zeros_like(num)
+    age = np.full(len(keys), np.nan)
+    mp = np.zeros(len(keys))
+    for lag in ((1, 0) if blend else (0,)):  # lag 0 last: its age wins
+        part = st.reindex(pd.MultiIndex.from_arrays([keys["bref_id"], keys["season"] - lag]))
+        w = part["weight"].to_numpy(float)
+        present = ~np.isnan(w)
+        w = np.where(present, np.maximum(np.nan_to_num(w), 1e-9), 0.0)
+        v = part[cols].to_numpy(float)
+        ok = ~np.isnan(v)
+        num += np.where(ok, v * w[:, None], 0.0)
+        den += np.where(ok, w[:, None], 0.0)
+        age = np.where(present, part["age"].to_numpy(float) + lag, age)
+        mp += np.where(present, np.nan_to_num(part["weight"].to_numpy(float)), 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = pd.DataFrame(np.where(den > 0, num / den, np.nan), columns=cols)
+    out.insert(0, "bref_id", keys["bref_id"].to_numpy())
+    out.insert(1, "season", keys["season"].to_numpy())
+    out["age"] = age
+    out["mp_actual"] = mp
+    return out
+
+
+@lru_cache(maxsize=None)
+def _engine(as_of: int, blend: bool = ANALOG_BLEND) -> dict:
+    """Analog pool at as_of: trajectories(<= LAST_KNOWN) base seasons with >= 250 minutes, their base
+    profiles (single season or blend), standardized distance blocks and futures as arrays."""
+    known = min(as_of, LAST_KNOWN)
+    bref = data.bref_season()
+    bref = bref[bref["season"] <= known]
+    pool = trajectories(known)
+    pool = pool[pool["mp"] >= MIN_MP_BPM].reset_index(drop=True)
+    base = base_profiles(bref, pool, blend=blend)
+    space = _style_space(as_of)
+    raw = {"style": space.transform(base[_career_cols()]), "bpm": base[["bpm"]].to_numpy(float),
+           "minutes": base[["min_share"]].to_numpy(float)}
+    mean = {b: np.nanmean(v, axis=0) for b, v in raw.items()}
+    std = {b: np.nanstd(v, axis=0) for b, v in raw.items()}
+    z = {b: np.nan_to_num((v - mean[b]) / std[b]) for b, v in raw.items()}
+    hs = range(1, HORIZON + 1)
+    fut = {c: pool[[f"{c}_h{h}" for h in hs]].to_numpy(float)
+           for c in ["in_league", "mp", "bpm_rule", *SHOWN.values()]}
+    delta = {c: fut[c] - base[c].to_numpy(float)[:, None] for c in SHOWN.values()}
+    codes, uniq = pd.factorize(pool["bref_id"])
+    return {"rows": pool[["bref_id", "name", "season", "age"]], "age": pool["age"].to_numpy(float),
+            "code": codes, "code_of": {b: i for i, b in enumerate(uniq)}, "space": space, "z": z,
+            "mean": mean, "std": std, "fut": fut, "delta": delta}
+
+
+def block_d2(eng: dict, prof: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Mean squared standardized difference per block, players x pool."""
+    x = {"style": eng["space"].transform(prof[_career_cols()]), "bpm": prof[["bpm"]].to_numpy(float),
+         "minutes": prof[["min_share"]].to_numpy(float)}
+    out = {}
+    for b in BLOCKS:
+        xb = np.nan_to_num((x[b] - eng["mean"][b]) / eng["std"][b])
+        zb = eng["z"][b]
+        d2 = (xb ** 2).sum(1)[:, None] + (zb ** 2).sum(1)[None, :] - 2 * xb @ zb.T
+        out[b] = np.maximum(d2, 0.0) / zb.shape[1]
+    return out
+
+
+def distances(d2: dict[str, np.ndarray], weights: dict | None = None) -> np.ndarray:
+    weights = {**DEFAULT_WEIGHTS, **(weights or {})}
+    return np.sqrt(sum(weights[b] * d2[b] for b in BLOCKS))
+
+
+def select(eng: dict, d: np.ndarray, age: float, bref_id: str | None, k: int) -> tuple[np.ndarray, np.ndarray, list]:
+    """k nearest pool rows for one player (distances d over the pool): the player excluded, |age diff| <= 1
+    (<= 2 and flag "few_analogs" if fewer than 15 players), one season per analog player."""
+    own = eng["code_of"].get(bref_id, -1)
+    other = eng["code"] != own
+    flags = []
+    for window in (AGE_WINDOW, AGE_WINDOW_WIDE):
+        ok = other & (np.abs(eng["age"] - age) <= window)
+        if len(np.unique(eng["code"][ok])) >= MIN_ANALOGS:
+            break
+    if window > AGE_WINDOW:
+        flags.append("few_analogs")
+    idx = np.flatnonzero(ok)
+    order = idx[np.argsort(d[idx], kind="stable")]
+    _, first = np.unique(eng["code"][order], return_index=True)
+    top = order[np.sort(first)][:k]
+    return top, 1.0 / (1.0 + d[top]), flags
+
+
+def _wquantile(v: np.ndarray, w: np.ndarray, qs=QUANTILES) -> list[float]:
+    o = np.argsort(v)
+    v, w = v[o], w[o]
+    cdf = (np.cumsum(w) - 0.5 * w) / w.sum()
+    return [float(x) for x in np.interp(qs, cdf, v)]
+
+
+def aggregate(eng: dict, prof: pd.Series, idx: np.ndarray, w: np.ndarray,
+              shown: tuple[str, ...] = tuple(SHOWN)) -> tuple[list[dict], list[str]]:
+    """Years 1..5 from the analogs idx with weights w; stops at the age cap.
+
+    p_in_league = weighted share of analogs in the league at s+h. bpm_rule (unconditional) = player's BPM
+    + analog's BPM change if the analog played >= 250 min at s+h, else -2.0. Shown triples: player's value
+    + change, over the analogs with >= 250 min at s+h only (flag "few_survivors" if fewer than 5)."""
+    fut, delta = eng["fut"], eng["delta"]
+    years, flags = [], []
+    for h in range(1, HORIZON + 1):
+        age = float(prof["age"]) + h
+        if age > MAX_AGE:
+            flags.append("age_cap")
+            break
+        j = h - 1
+        inl = fut["in_league"][idx, j] == 1
+        surv = inl & (fut["mp"][idx, j] >= MIN_MP_BPM)
+        if surv.sum() < MIN_SURVIVORS and "few_survivors" not in flags:
+            flags.append("few_survivors")
+        year = {"year": h, "age": age, "p_in_league": float(w[inl].sum() / w.sum()),
+                "n_survivors": int(surv.sum())}
+        for name in shown:
+            col = SHOWN[name]
+            v = float(prof[col]) + delta[col][idx, j][surv]
+            ok = ~np.isnan(v)
+            if not ok.any():
+                year[name] = None
+                continue
+            q = _wquantile(v[ok], w[surv][ok])
+            if name == "mpg":
+                q = [min(max(x, 0.0), 48.0) for x in q]
+            elif name not in ("bpm", "dbpm"):
+                q = [max(x, 0.0) for x in q]
+            year[name] = q
+        moved = float(prof["bpm"]) + delta["bpm"][idx, j]
+        rule = np.where(surv & ~np.isnan(moved), moved, REPLACEMENT_BPM)
+        year["bpm_rule"] = _wquantile(rule, w)
+        years.append(year)
+    return years, flags
 
 
 @lru_cache(maxsize=None)
@@ -194,48 +343,23 @@ def _bref_id(player_id: int) -> str:
 
 
 def player_base(player_id: int, as_of: int = LIVE_SEASON) -> dict:
-    """The player's current profile: his seasons as_of-1 and as_of, blended by minutes played.
-
-    A live-season row first gets its totals (g, gs, mp, vorp, ws) scaled to an 82-game pace; the blend
-    weights are the ACTUAL minutes of each season, so a partial live season counts for what was played."""
+    """The player's current profile: seasons as_of-1 and as_of blended by minutes actually played; a
+    live-season row first gets its totals (g, gs, mp, vorp, ws) scaled to an 82-game pace."""
     bid = _bref_id(player_id)
     bref = data.bref_season()
-    rows = bref[(bref["bref_id"] == bid) & (bref["season"] <= as_of) & (bref["season"] >= as_of - 1)
-                & (bref["g"] >= 1)].sort_values("season")
-    if rows.empty:
+    bref = bref[bref["season"] <= as_of]
+    prof = base_profiles(bref, pd.DataFrame({"bref_id": [bid], "season": [as_of]}), blend=True).iloc[0]
+    if np.isnan(prof["age"]):
         raise data.PlayerNotFound((player_id, as_of))
-    stats = _season_stats(rows).set_index("season")
-    cols = _career_cols()
-    style = rows.set_index("season")[cols].astype(float)
-    games = _season_games(bref[bref["season"] <= as_of])
-    w = stats["mp"].to_numpy(float)
+    rows = bref[(bref["bref_id"] == bid) & (bref["season"] >= as_of - 1) & (bref["g"] >= 1)].sort_values("season")
+    w = rows["mp"].to_numpy(float)
     w = w / w.sum() if w.sum() > 0 else np.full(len(w), 1 / len(w))
-    if LIVE_SEASON in stats.index:
-        f = float(_live_factor(bref[bref["season"] == LIVE_SEASON]).get(bid, 1.0))
-        stats.loc[LIVE_SEASON, TOTALS] = stats.loc[LIVE_SEASON, TOTALS] * f
-    else:
-        f = None
-    share = stats["mp"] / (stats.index.map(games).to_numpy(float) * 48)
-
-    def blend(v):
-        v = np.asarray(v, float)
-        ok = ~np.isnan(v)
-        return float(np.average(v[ok], weights=w[ok])) if ok.any() and w[ok].sum() > 0 else float("nan")
-
-    last = int(stats.index.max())
-    cur = {c: blend(stats[c]) for c in RATES + TOTALS}
-    cur.update(bref_id=bid, name=str(rows["name_bref"].iloc[-1]), seasons=[int(s) for s in stats.index],
-               weights=[round(float(x), 3) for x in w], live_factor=f,
-               age=float(stats.loc[last, "age"]) + (as_of - last), min_share=blend(share),
-               style=np.array([blend(style[c]) for c in cols]), mp_actual=float(rows["mp"].sum()))
-    return cur
-
-
-def _wquantile(v: np.ndarray, w: np.ndarray, qs=QUANTILES) -> list[float]:
-    o = np.argsort(v)
-    v, w = v[o], w[o]
-    cdf = (np.cumsum(w) - 0.5 * w) / w.sum()
-    return [float(np.interp(q, cdf, v)) for q in qs]
+    live = None
+    if LIVE_SEASON in rows["season"].to_numpy():
+        live = float(_live_factor(bref[bref["season"] == LIVE_SEASON]).get(bid, 1.0))
+    return {"profile": prof, "bref_id": bid, "name": str(rows["name_bref"].iloc[-1]),
+            "seasons": [int(s) for s in rows["season"]], "weights": [round(float(x), 3) for x in w],
+            "live_factor": live}
 
 
 @lru_cache(maxsize=None)
@@ -243,7 +367,7 @@ def _archetypes() -> pd.DataFrame:
     return pd.read_parquet(PROCESSED / "features.parquet", columns=["player_id", "season", "archetype"])
 
 
-def _role(player_id: int, as_of: int, cur: dict) -> tuple[str, str | None]:
+def _role(player_id: int, as_of: int, prof: pd.Series) -> tuple[str, str | None]:
     name = None
     try:
         feats = _archetypes()
@@ -253,7 +377,7 @@ def _role(player_id: int, as_of: int, cur: dict) -> tuple[str, str | None]:
             name = m1.archetype_names().get(int(hit.sort_values("season")["archetype"].iloc[-1]))
     except Exception:  # no features / no M1 artifact: the DBPM-OBPM rule alone
         name = None
-    defensive = name in DEFENSIVE_ARCHETYPES or (cur["dbpm"] - cur["obpm"] >= 1)
+    defensive = name in DEFENSIVE_ARCHETYPES or (prof["dbpm"] - prof["obpm"] >= 1)
     return ("defensive" if defensive else "offensive"), name
 
 
@@ -270,102 +394,62 @@ def _salary(player_id: int, as_of: int) -> float | None:
         return None
 
 
-def find_analogs(cur: dict, as_of: int, k: int = K_ANALOGS, weights: dict | None = None,
-                 exclude: str | None = None) -> tuple[pd.DataFrame, list[str]]:
-    """k nearest pool rows (one season per analog player), age filter applied before ranking."""
-    p = _pool(as_of)
-    rows, z = p["rows"], p["z"]
-    weights = {**DEFAULT_WEIGHTS, **(weights or {})}
-    flags = []
-    x = {"style": p["space"].transform(pd.DataFrame([cur["style"]], columns=_career_cols())),
-         "bpm": np.array([[cur["bpm"]]]), "minutes": np.array([[cur["min_share"]]])}
-    d2 = np.zeros(len(rows))
-    for b, zb in z.items():
-        xb = np.nan_to_num((x[b] - p["mean"][b]) / p["std"][b])
-        d2 += weights[b] * ((zb - xb) ** 2).sum(axis=1) / zb.shape[1]
-    d = np.sqrt(d2)
-    other = (rows["bref_id"] != exclude).to_numpy()
-    for window in (AGE_WINDOW, AGE_WINDOW_WIDE):
-        ok = other & ((rows["age"] - cur["age"]).abs() <= window).to_numpy()
-        if rows.loc[ok, "bref_id"].nunique() >= MIN_ANALOGS:
-            break
-    if window > AGE_WINDOW:
-        flags.append("few_analogs")
-    cand = rows[ok].assign(dist=d[ok]).sort_values("dist")
-    cand = cand.drop_duplicates("bref_id").head(k)  # the closest season of each analog player
-    return cand.assign(w=1 / (1 + cand["dist"])), flags
-
-
-def forecast(player_id: int, as_of: int = LIVE_SEASON, k: int = K_ANALOGS,
-             weights: dict | None = None) -> dict:
+def forecast(player_id: int, as_of: int = LIVE_SEASON, k: int = K_ANALOGS, weights: dict | None = None,
+             analog_blend: bool = ANALOG_BLEND) -> dict:
     """5-year career forecast from analogs.
 
     - Player: seasons as_of-1 and as_of blended by minutes (live season scaled to 82 games first).
     - Analogs: trajectories(<= as_of) base seasons with >= 250 min, the player excluded, |age diff| <= 1
       (<= 2 and flag "few_analogs" if fewer than 15 players); Euclidean distance over the standardized
-      [style PCA, BPM, minutes share] blocks, each block weight 1; the k nearest, one season per player,
-      weight 1/(1+d).
-    - Year h: p_in_league = weighted share of analogs in the league at s+h. Stats = the player's current
-      value + each in-league analog's change from its base season to s+h; weighted P10/P50/P90, so they are
-      conditional on playing. `bpm_rule` is unconditional: out of the league or < 250 min counts as -2.0.
+      [style PCA, BPM, minutes share] blocks with block weights `weights`; the k nearest, one season per
+      player, weight 1/(1+d).
+    - Year h: p_in_league = weighted share of analogs in the league at s+h. Stat triples = the player's
+      value + each analog's change from its base to s+h, weighted P10/P50/P90 over analogs with >= 250 min
+      at s+h: they mean "if he plays a regular role (250+ minutes)" (flag "few_survivors" if < 5 such
+      analogs). `bpm_rule` is unconditional: out of the league or < 250 min counts as -2.0.
     - Years past age 40 are not forecast (flag "age_cap"). Salary is M3's fair share of the player's latest
       season, flat for 5 years (flag "salary_flat").
     """
-    cur = player_base(player_id, as_of)
+    base = player_base(player_id, as_of)
+    prof = base["profile"]
     flags: list[str] = []
-    if as_of == LIVE_SEASON and LIVE_SEASON in cur["seasons"]:
+    if base["live_factor"] is not None:
         flags.append("live_season_scaled")
-    if cur["mp_actual"] < MIN_MP_BPM:
+    if prof["mp_actual"] < MIN_MP_BPM:
         flags.append("low_minutes")
-    role, arch = _role(player_id, as_of, cur)
+    role, arch = _role(player_id, as_of, prof)
     share = _salary(player_id, as_of)
     usd = None if share is None else share * data.cap_now()
     flags.append("salary_flat" if share is not None else "no_salary")
-    current = {"seasons": cur["seasons"], "weights": cur["weights"], "live_factor": cur["live_factor"],
-               "age": cur["age"], "archetype": arch, "g": cur["g"], "mp": cur["mp"],
-               "min_share": cur["min_share"], "obpm": cur["obpm"],
-               **{name: cur[col] for name, col in SHOWN.items()},
+    current = {"seasons": base["seasons"], "weights": base["weights"], "live_factor": base["live_factor"],
+               "age": float(prof["age"]), "archetype": arch, "g": float(prof["g"]), "mp": float(prof["mp"]),
+               "min_share": float(prof["min_share"]), "obpm": float(prof["obpm"]),
+               **{name: float(prof[col]) for name, col in SHOWN.items()},
                "salary_share": share, "salary_usd": usd}
-    out = {"player_id": int(player_id), "as_of": int(as_of), "age_now": cur["age"], "role": role,
+    out = {"player_id": int(player_id), "as_of": int(as_of), "age_now": float(prof["age"]), "role": role,
            "current": current, "years": [], "analogs": [], "flags": flags}
-    if cur["age"] + 1 > MAX_AGE:
+    if prof["age"] + 1 > MAX_AGE:
         flags.append("age_cap")
         return out
 
-    an, more = find_analogs(cur, as_of, k=k, weights=weights, exclude=cur["bref_id"])
-    flags.extend(more)
-    w = an["w"].to_numpy()
-    for h in range(1, HORIZON + 1):
-        age = cur["age"] + h
-        if age > MAX_AGE:
-            flags.append("age_cap")
-            break
-        inl = an[f"in_league_h{h}"].to_numpy() == 1
-        year = {"year": h, "season": int(as_of + h), "age": age,
-                "p_in_league": float(w[inl].sum() / w.sum())}
-        for name, col in SHOWN.items():
-            if not inl.any():
-                year[name] = None
-                continue
-            v = cur[col] + (an[f"{col}_h{h}"] - an[col]).to_numpy()[inl]
-            ok = ~np.isnan(v)
-            q = _wquantile(v[ok], w[inl][ok]) if ok.any() else None
-            if q is not None and name != "bpm" and name != "dbpm":
-                q = [min(max(x, 0.0), 48.0) if name == "mpg" else max(x, 0.0) for x in q]
-            year[name] = q
-        played = inl & (an[f"mp_h{h}"].to_numpy() >= MIN_MP_BPM)
-        rule = np.where(played, cur["bpm"] + (an[f"bpm_h{h}"] - an["bpm"]).to_numpy(), REPLACEMENT_BPM)
-        year["bpm_rule"] = _wquantile(rule, w)
-        year["salary_share"] = None if share is None else [share] * 3
-        year["salary_usd"] = None if usd is None else [usd] * 3
-        out["years"].append(year)
+    eng = _engine(as_of, analog_blend)
+    d = distances(block_d2(eng, prof.to_frame().T.infer_objects()), weights)[0]
+    idx, w, more = select(eng, d, float(prof["age"]), base["bref_id"], k)
+    years, more2 = aggregate(eng, prof, idx, w)
+    flags.extend(more + more2)
+    for y in years:
+        y["season"] = int(as_of + y["year"])
+        y["salary_share"] = None if share is None else [share] * 3
+        y["salary_usd"] = None if usd is None else [usd] * 3
+    out["years"] = years
+    rows = eng["rows"].iloc[idx]
     out["analogs"] = [{"bref_id": r.bref_id, "name": r.name, "season": int(r.season), "age": float(r.age),
-                       "sim": float(r.w)} for r in an.itertuples()]
+                       "sim": float(s)} for r, s in zip(rows.itertuples(), w)]
     return out
 
 
 def clear_caches() -> None:
-    for f in (_built, _style_space, _pool, _bref_id, _salary, _archetypes):
+    for f in (_built, _style_space, _engine, _bref_id, _salary, _archetypes):
         f.cache_clear()
 
 

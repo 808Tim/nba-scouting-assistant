@@ -183,3 +183,38 @@ def test_age_cap_lebron():
     f = cf.forecast(LEBRON, as_of=2022)  # 38 in 2022-23: forecast for 39 and 40 only
     assert [y["age"] for y in f["years"]] == [39, 40]
     assert "age_cap" in f["flags"]
+
+
+# ---------------------------------------------------------------- step 3: backtest
+
+from src.tools import career_backtest as bt  # noqa: E402
+
+
+def test_split_dev_truth_known_before_final():
+    assert max(bt.DEV_YEARS) + cf.HORIZON <= min(bt.FINAL_YEARS)
+    assert max(bt.FINAL_YEARS) + cf.HORIZON <= cf.LAST_KNOWN
+
+
+def test_shown_triples_need_regular_role():
+    f = cf.forecast(201950)  # Jrue Holiday, 36: few analogs still play 250+ min at 40
+    last = f["years"][-1]
+    assert last["n_survivors"] < cf.MIN_SURVIVORS and "few_survivors" in f["flags"]
+    assert all(y["n_survivors"] <= cf.K_ANALOGS for y in f["years"])
+
+
+def test_backtest_and_baselines_see_nothing_after_as_of(monkeypatch):
+    as_of = 2010
+    keys = bt.players(as_of).iloc[::12].reset_index(drop=True)  # a spread of ~30 players
+    cf.clear_caches()
+    clean = bt.predict(as_of, keys=keys)
+    assert {"a_bpm_rule", "b_bpm_rule", "c_age", "c_agemin", "a_pts", "b_pts"} <= set(clean.columns)
+
+    bref = data.bref_season().copy()
+    bref.loc[bref["season"] > as_of, CF_POISON_COLS + ["g", "gs"]] = -12345.0
+    monkeypatch.setattr(cf.data, "bref_season", lambda: bref)
+    cf.clear_caches()
+    try:
+        poisoned = bt.predict(as_of, keys=keys)
+    finally:
+        cf.clear_caches()
+    pd.testing.assert_frame_equal(clean, poisoned)
