@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from src import data
-from src.config import PROCESSED
+from src.config import LIVE_SEASON, PROCESSED
 
 pytestmark = pytest.mark.skipif(not (PROCESSED / "player_seasons.parquet").exists(),
                                 reason="run python -m src.build_dataset first")
@@ -95,7 +95,12 @@ def test_p1():
     assert [y["year"] for y in r["years"]] == [1, 2, 3, 4, 5]
     assert all(y["bpm_p10"] <= y["bpm_p50"] <= y["bpm_p90"] for y in r["years"])
     assert r["verdict"] in {"TAKE", "DON'T TAKE"} and 0 <= r["share_below_repl_y3"] <= 1
-    assert 0 < len(r["analogs"]) <= 25
+    assert r["analogs"]
+    draft_rows = data.bref_players().set_index("bref_id")
+    for analog in r["analogs"]:
+        peer = draft_rows.loc[analog["bref_id"]]
+        assert abs(float(peer["draft_pick"]) - 10) <= 5
+        assert int(peer["draft_year"]) + 5 <= LIVE_SEASON
 
 
 def test_not_found():

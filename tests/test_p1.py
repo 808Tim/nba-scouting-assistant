@@ -39,13 +39,13 @@ def test_conformal_widening_factor_requires_enough_calibration_rows():
         p1_simulator.conformal_widening_factor([0.0], [2.0], [1.0], coverage=0.8)
 
 
-def test_simulate_applies_calibrated_widening_to_every_horizon(monkeypatch):
+def test_simulate_p1_applies_calibrated_widening_to_every_horizon(monkeypatch):
     raw = {"years": [{"year": year, "bpm_p10": -1.0, "bpm_p50": 0.5, "bpm_p90": 2.0}
                       for year in range(1, 6)]}
     monkeypatch.setattr(p1_simulator, "_simulate_raw", lambda player_id=None, profile=None: raw.copy())
     monkeypatch.setattr(p1_simulator, "calibrate_intervals", lambda as_of_year=None: {year: 1.5 for year in range(1, 6)})
 
-    result = p1_simulator.simulate(profile={"draft_pick": 12, "as_of_year": 2020})
+    result = p1_simulator.simulate_p1(profile={"draft_pick": 12, "as_of_year": 2020})
 
     assert len(result["years"]) == 5
     for year in result["years"]:
@@ -115,3 +115,71 @@ def test_profile_without_physical_fields_still_selects_analogs():
 def test_non_played_season_stays_at_replacement_despite_shift():
     assert p1_simulator._shift_played_bpm(-0.5, 100, 5.0) == p1_simulator.data.REPLACEMENT_BPM
     assert p1_simulator._shift_played_bpm(-0.5, 300, 5.0) == 4.5
+
+
+def test_slot_peers_exclude_cohorts_without_known_five_year_outcomes(monkeypatch):
+    history = pd.DataFrame({
+        "bref_id": ["old", "known", "unknown", "wrong_pick"],
+        "draft_year": [2010, 2011, 2012, 2011],
+        "draft_pick": [3, 8, 3, 9],
+        "year3_bpm": [0.0, 1.0, 2.0, 3.0],
+    })
+    monkeypatch.setattr(p1_simulator, "_slot_history", lambda: history)
+
+    peers = p1_simulator._slot_peers(3, as_of_year=2016)
+
+    assert set(peers.bref_id) == {"old", "known"}
+    assert (peers.draft_year + p1_simulator.YEARS <= 2016).all()
+
+
+def test_simulate_serves_five_year_slot_baseline_with_existing_schema(monkeypatch):
+    peers = pd.DataFrame({
+        "bref_id": ["a", "b"], "draft_year": [2010, 2011], "draft_pick": [3, 4],
+    })
+    season_rows = []
+    for bid, draft, values in [("a", 2010, [(2.0, 300.0)] * 5),
+                               ("b", 2011, [(4.0, 400.0)] * 5)]:
+        for year, (bpm, minutes) in enumerate(values):
+            season_rows.append({"bref_id": bid, "season": draft + year,
+                                "bpm": bpm, "mp": minutes})
+    bref = pd.DataFrame(season_rows)
+    monkeypatch.setattr(p1_simulator, "_rookie", lambda player_id, profile: (3, 19.5, None, None))
+    monkeypatch.setattr(p1_simulator, "_slot_peers", lambda pick, as_of_year: peers)
+    monkeypatch.setattr(p1_simulator.data, "bref_season", lambda: bref)
+    monkeypatch.setattr(p1_simulator, "_salary_share", lambda: {
+        ("a", 2010 + year): 0.10 for year in range(5)
+    } | {("b", 2011 + year): 0.20 for year in range(5)})
+    monkeypatch.setattr(p1_simulator, "_fair_share_map", lambda keys: {key: 0.15 for key in keys})
+    monkeypatch.setattr(p1_simulator, "_value_map", lambda seasons: {})
+    monkeypatch.setattr(p1_simulator, "_league_vi_median", lambda: 1.0)
+    monkeypatch.setattr(p1_simulator.data, "bref_to_player_id", lambda: pd.DataFrame({
+        "bref_id": ["a", "b"], "player_id": [1, 2],
+    }))
+    monkeypatch.setattr(p1_simulator.data, "cap_now", lambda: 100.0)
+
+    result = p1_simulator.simulate(profile={"draft_pick": 3, "age": 19.5, "as_of_year": 2016})
+
+    assert set(result) == {"years", "value_per_dollar", "share_below_repl_y3", "verdict", "analogs"}
+    assert isinstance(result["value_per_dollar"], float)
+    assert isinstance(result["share_below_repl_y3"], float)
+    assert result["verdict"] in {"TAKE", "DON'T TAKE"}
+    assert result["analogs"] == [{"bref_id": "a", "draft_year": 2010},
+                                  {"bref_id": "b", "draft_year": 2011}]
+    assert len(result["years"]) == 5
+    for year in result["years"]:
+        assert set(year) == {"year", "bpm_p10", "bpm_p50", "bpm_p90", "min_p50",
+                             "salary_share_p50", "fair_usd"}
+        assert year["bpm_p10"] <= year["bpm_p50"] <= year["bpm_p90"]
+        assert np.isclose(year["salary_share_p50"], 0.15)
+        assert np.isclose(year["fair_usd"], 15.0)
+
+
+def test_simulate_p1_still_runs(monkeypatch):
+    result = {"years": [{"year": year, "bpm_p10": -1.0, "bpm_p50": 0.0,
+                         "bpm_p90": 1.0} for year in range(1, 6)],
+              "value_per_dollar": 1.0, "share_below_repl_y3": 0.1,
+              "verdict": "TAKE", "analogs": []}
+    monkeypatch.setattr(p1_simulator, "_simulate_raw", lambda player_id=None, profile=None: result.copy())
+    monkeypatch.setattr(p1_simulator, "calibrate_intervals", lambda as_of_year=None: {y: 1.0 for y in range(1, 6)})
+
+    assert p1_simulator.simulate_p1(profile={"draft_pick": 3, "age": 19.5})["verdict"] == "TAKE"

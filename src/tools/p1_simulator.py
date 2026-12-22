@@ -1,10 +1,14 @@
-"""P1: historical analog rookie-career simulator (T5.2, methodology Algorithm 1).
+"""P1: draft-slot baseline product with retained P1 historical analog experiment.
 
-P1 cannot use M1's career-space similarity for draft prospects because M1 needs
+The product-facing ``simulate`` serves the historical draft-slot baseline. It uses
+all peers drafted within five picks whose five-year outcomes were known by the
+requested as-of date. ``simulate_p1`` retains the draft-day analog model for
+evaluation. P1 cannot use M1's career-space similarity for draft prospects because M1 needs
 rookie-season outcomes. Instead, both player and profile requests rank analogs
 only by draft-day age, pick, height, weight, wingspan, and position. A profile
 has no rookie M2 forecast, so its analog BPM shift is zero. Analogs without a
-season forecast also receive zero shift.
+season forecast also receive zero shift. P1 remains available for research but is
+not the product default because it did not beat the slot baseline consistently.
 """
 from __future__ import annotations
 
@@ -460,8 +464,8 @@ def _simulate_raw(player_id: int | None = None, profile: dict | None = None) -> 
                         for bid, dy in zip(cand["bref_id"], cand["draft_year"])]}
 
 
-def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
-    """Estimate five rookie seasons, applying date-safe interval calibration."""
+def simulate_p1(player_id: int | None = None, profile: dict | None = None) -> dict:
+    """Run the retained 25-analog P1 forecast with date-safe interval calibration."""
     result = _simulate_raw(player_id=player_id, profile=profile)
     as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
     factors = calibrate_intervals(as_of)
@@ -473,3 +477,101 @@ def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
             year["bpm_p10"] = center - half
             year["bpm_p90"] = center + half
     return result
+
+
+def _slot_peers(pick: int, as_of_year: int) -> pd.DataFrame:
+    """Return exactly the nearby peers used by the historical slot percentile baseline."""
+    last_known_draft = min(LIVE_SEASON - YEARS, int(as_of_year) - YEARS)
+    history = _slot_history()
+    peers = history[
+        history["draft_year"].le(last_known_draft)
+        & (history["draft_pick"] - int(pick)).abs().le(PICK_TOL)
+    ][["bref_id", "draft_year", "draft_pick"]].drop_duplicates("bref_id")
+    return peers.sort_values(["draft_pick", "draft_year", "bref_id"],
+                             ascending=[True, False, True]).reset_index(drop=True)
+
+
+def _simulate_slot_baseline(player_id: int | None = None, profile: dict | None = None) -> dict:
+    """Build the public result from nearby draft slots with five known outcome years."""
+    pick, _, _, _ = _rookie(player_id, profile)
+    as_of = int(profile.get("as_of_year", LIVE_SEASON)) if profile else LIVE_SEASON
+    peers = _slot_peers(pick, as_of)
+    if peers.empty:
+        raise data.PlayerNotFound((player_id if player_id is not None else profile,
+                                   "no completed slot peers"))
+
+    peer_ids = peers["bref_id"].astype(str).tolist()
+    peer_years = peers["draft_year"].astype(int).tolist()
+    n = len(peers)
+    bpm = np.full((n, YEARS), data.REPLACEMENT_BPM, dtype=float)
+    minutes = np.zeros((n, YEARS), dtype=float)
+    market_shares = np.full((n, YEARS), np.nan, dtype=float)
+    fair_shares = np.full((n, YEARS), np.nan, dtype=float)
+    bref = data.bref_season().drop_duplicates(["bref_id", "season"]).set_index(["bref_id", "season"])
+    actual_share = _salary_share()
+    keys = [(bid, draft + year) for bid, draft in zip(peer_ids, peer_years)
+            for year in range(YEARS)]
+    fair_share = _fair_share_map(keys)
+    id_map = data.bref_to_player_id().drop_duplicates("bref_id").set_index("bref_id")["player_id"].to_dict()
+
+    for i, (bid, draft) in enumerate(zip(peer_ids, peer_years)):
+        for year in range(YEARS):
+            season = draft + year
+            key = (bid, season)
+            if key in bref.index:
+                row = bref.loc[key]
+                if isinstance(row, pd.DataFrame):
+                    row = row.iloc[0]
+                mp = float(row["mp"]) if pd.notna(row["mp"]) else 0.0
+                minutes[i, year] = max(mp, 0.0)
+                if mp >= 250 and pd.notna(row["bpm"]):
+                    bpm[i, year] = float(row["bpm"])
+            market_shares[i, year] = actual_share.get(key, np.nan)
+            fair_shares[i, year] = fair_share.get(key, market_shares[i, year])
+
+    value_map = _value_map({draft + year for draft in peer_years for year in range(YEARS)})
+    years = []
+    vpd_values = []
+    league_median = _league_vi_median()
+    for year in range(YEARS):
+        p10, p50, p90 = np.percentile(bpm[:, year], [10, 50, 90])
+        fair_row = fair_shares[:, year]
+        if not np.isfinite(fair_row).any():
+            fallback = float(np.nanmedian(fair_shares)) if np.isfinite(fair_shares).any() else 0.03
+            fair_row = np.full(n, fallback)
+        else:
+            fallback = float(np.nanmedian(fair_row))
+            fair_row = np.where(np.isfinite(fair_row), fair_row, fallback)
+        fair_row = np.clip(fair_row, 0.001, 0.55)
+        share_row = market_shares[:, year]
+        salary_share_p50 = (float(np.nanmedian(share_row)) if np.isfinite(share_row).any()
+                            else float(np.median(fair_row)))
+        fair_usd = float(np.median(fair_row) * data.cap_now())
+        min_p50 = float(np.median(minutes[:, year]))
+        years.append({"year": year + 1, "bpm_p10": float(p10), "bpm_p50": float(p50),
+                      "bpm_p90": float(p90), "min_p50": min_p50,
+                      "salary_share_p50": salary_share_p50, "fair_usd": fair_usd})
+
+        raw_proxy = ((bpm[:, year] - data.REPLACEMENT_BPM)
+                     * (minutes[:, year] / FULL_SEASON_MIN) / fair_row)
+        proxy = raw_proxy / league_median
+        for i, (bid, draft) in enumerate(zip(peer_ids, peer_years)):
+            player = id_map.get(bid)
+            vi = value_map.get((int(player), draft + year)) if player is not None else None
+            if vi is not None and np.isfinite(vi):
+                proxy[i] = vi
+        if np.isfinite(proxy).any():
+            vpd_values.append(float(np.nanmedian(proxy)))
+
+    value_per_dollar = float(np.mean(vpd_values)) if vpd_values else 0.0
+    share_below = float(np.mean(bpm[:, 2] <= data.REPLACEMENT_BPM))
+    verdict = "TAKE" if value_per_dollar >= 1.0 and share_below < REPL_SHARE_MAX else "DON'T TAKE"
+    return {"years": years, "value_per_dollar": value_per_dollar,
+            "share_below_repl_y3": share_below, "verdict": verdict,
+            "analogs": [{"bref_id": bid, "draft_year": draft}
+                        for bid, draft in zip(peer_ids, peer_years)]}
+
+
+def simulate(player_id: int | None = None, profile: dict | None = None) -> dict:
+    """Return the draft-slot baseline product forecast with the established schema."""
+    return _simulate_slot_baseline(player_id=player_id, profile=profile)
