@@ -1,0 +1,379 @@
+system,id,question,type,seconds,category,intent_ok,exact,slots_total,slots_right,wrong_slots,extra_slots,parsed,parse_source,write_source,verified,parse_attempts,write_attempts,query,answer,model,refused_ok,fallback
+keywords,1.0,Which centers under 23 have the best value right now?,answer,0.35,search,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""C"", ""age_max"": 22}","Understood: task: search; position: centers; age: any to 22.
+Found 5 players.
+1. Aday Mara (OKC, age 21): value index 5.62, predicted BPM in two seasons 0.6, fair salary $12.5M, salary n/a.
+2. Alex Sarr (WAS, age 21): value index 4.71, predicted BPM in two seasons 0.2, fair salary $17.6M, salary $12.4M.
+3. Khaman Maluach (PHX, age 20): value index 3.99, predicted BPM in two seasons -0.7, fair salary $9.3M, salary $6.3M.
+4. Yang Hansen (POR, age 21): value index 0.67, predicted BPM in two seasons -1.1, fair salary $7.5M, salary $4.6M.
+5. Rocco Zikarsky (MIN, age 20): value index 0.00, predicted BPM in two seasons -1.7, fair salary $10.0M, salary n/a.",mock,,False
+keywords,2.0,List the 10 most underpaid forwards in the league,answer,0.12,search,True,False,3.0,2.0,limit,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""F"", ""rank_by"": ""fair_gap""}","Understood: task: search; position: forwards; ranked by: fair_gap.
+Found 5 players.
+1. Deni Avdija (POR, age 26): value index 8.99, predicted BPM in two seasons 4.5, fair salary $43.3M, salary $13.1M.
+2. Ty Jerome (MEM, age 29): value index 4.93, predicted BPM in two seasons 2.1, fair salary $36.6M, salary $9.2M.
+3. Victor Wembanyama (SAS, age 23): value index 8.15, predicted BPM in two seasons 6.2, fair salary $43.8M, salary $16.9M.
+4. Amen Thompson (HOU, age 24): value index 4.41, predicted BPM in two seasons 1.5, fair salary $37.7M, salary $12.3M.
+5. Kyshawn George (WAS, age 23): value index 2.40, predicted BPM in two seasons -0.7, fair salary $28.1M, salary $3.1M.",mock,,False
+keywords,3.0,Cheapest guards older than 30,answer,0.13,search,True,True,3.0,3.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""G"", ""age_min"": 31, ""rank_by"": ""salary""}","Understood: task: search; position: guards; age: 31 to any; ranked by: salary.
+Found 5 players.
+1. Marcus Smart (HOU, age 32): value index -2.58, predicted BPM in two seasons -2.6, fair salary $9.0M, salary $5.4M.
+2. Kris Dunn (LAC, age 32): value index 9.87, predicted BPM in two seasons 0.5, fair salary $13.1M, salary $5.7M.
+3. Kenrich Williams (OKC, age 32): value index 9.85, predicted BPM in two seasons 0.1, fair salary $10.4M, salary $7.2M.
+4. Buddy Hield (CHI, age 34): value index 11.64, predicted BPM in two seasons 0.6, fair salary $9.3M, salary $9.7M.
+5. T.J. McConnell (IND, age 34): value index 4.50, predicted BPM in two seasons -0.3, fair salary $9.4M, salary $11.0M.",mock,,False
+keywords,4.0,Show me stretch bigs earning between $5M and $20M,answer,0.13,search,True,False,4.0,1.0,"archetype,salary_max_musd,salary_min_musd",,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""C""}","Understood: task: search; position: centers.
+Found 5 players.
+1. Jusuf Nurkić (UTA, age 32): value index 17.89, predicted BPM in two seasons 6.3, fair salary $10.8M, salary n/a.
+2. Robert Williams III (POR, age 29): value index 12.06, predicted BPM in two seasons 2.1, fair salary $11.5M, salary n/a.
+3. Nikola Jokić (DEN, age 31): value index 11.44, predicted BPM in two seasons 5.9, fair salary $48.8M, salary $59.0M.
+4. Karl-Anthony Towns (NYK, age 31): value index 10.80, predicted BPM in two seasons 5.0, fair salary $38.6M, salary $57.1M.
+5. Mo Bamba (UTA, age 28): value index 10.62, predicted BPM in two seasons 0.7, fair salary $8.3M, salary n/a.",mock,,False
+keywords,5.0,"Young players with the highest upside, 21 or younger",answer,0.12,search,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""age_max"": 21, ""rank_by"": ""potential""}","Understood: task: search; age: any to 21; ranked by: potential.
+Found 5 players.
+1. Cooper Flagg (DAL, age 20): value index 11.47, predicted BPM in two seasons 6.7, fair salary $37.4M, salary $14.5M.
+2. Cameron Boozer (MEM, age 19): value index 3.98, predicted BPM in two seasons 2.4, fair salary $30.2M, salary n/a.
+3. Dylan Harper (SAS, age 20): value index 4.63, predicted BPM in two seasons 2.2, fair salary $31.4M, salary $13.0M.
+4. Joan Beringer (MIN, age 20): value index 7.58, predicted BPM in two seasons 1.1, fair salary $10.0M, salary $4.4M.
+5. Darryn Peterson (UTA, age 20): value index 6.83, predicted BPM in two seasons 0.9, fair salary $19.1M, salary n/a.",mock,,False
+keywords,6.0,Top 5 3-and-D wings making less than 10 million,answer,0.12,search,True,False,4.0,3.0,archetype,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""F"", ""salary_max_musd"": 10.0, ""limit"": 5}","Understood: task: search; position: forwards; salary: any to $10M; count: 5.
+Found 5 players.
+1. Kris Murray (MEM, age 26): value index 10.58, predicted BPM in two seasons 0.5, fair salary $8.7M, salary $5.3M.
+2. Kenrich Williams (OKC, age 32): value index 9.85, predicted BPM in two seasons 0.1, fair salary $10.4M, salary $7.2M.
+3. Jalen Smith (CHI, age 26): value index 8.31, predicted BPM in two seasons 1.1, fair salary $18.1M, salary $9.4M.
+4. Trayce Jackson-Davis (TOR, age 26): value index 7.84, predicted BPM in two seasons 1.0, fair salary $8.6M, salary $2.4M.
+5. Terrence Shannon Jr (MIN, age 26): value index 7.79, predicted BPM in two seasons 0.3, fair salary $12.8M, salary $2.8M.",mock,,False
+keywords,7.0,Who has the best BPM among guards this season?,answer,0.11,search,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""G"", ""rank_by"": ""bpm""}","Understood: task: search; position: guards; ranked by: bpm.
+Found 5 players.
+1. Mike Conley (BOS, age 39): value index 14.11, predicted BPM in two seasons 3.5, fair salary $8.1M, salary n/a.
+2. Stephen Curry (GSW, age 38): value index 9.74, predicted BPM in two seasons 7.6, fair salary $37.1M, salary $62.6M.
+3. Jamaree Bouyea (PHX, age 27): value index 4.78, predicted BPM in two seasons -0.0, fair salary $7.6M, salary n/a.
+4. Anthony Edwards (MIN, age 25): value index 1.67, predicted BPM in two seasons 3.6, fair salary $45.0M, salary $48.9M.
+5. Luka Dončić (LAL, age 27): value index 9.14, predicted BPM in two seasons 5.5, fair salary $51.6M, salary $49.8M.",mock,,False
+keywords,8.0,Best value players in 2024-25,answer,1.83,search,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""season"": 2024}","Understood: task: search; season: 2024-25.
+Found 5 players.
+1. Nikola Jokić (DEN, age 29): value index 7.86, predicted BPM in two seasons 11.9, fair salary $51.8M, salary $51.4M.
+2. Shai Gilgeous-Alexander (OKC, age 26): value index 7.08, predicted BPM in two seasons 10.3, fair salary $51.3M, salary $35.9M.
+3. Luke Kornet (BOS, age 29): value index 6.49, predicted BPM in two seasons 2.5, fair salary $11.5M, salary $2.1M.
+4. Ty Jerome (CLE, age 27): value index 6.42, predicted BPM in two seasons 3.3, fair salary $14.1M, salary $2.6M.
+5. Payton Pritchard (BOS, age 27): value index 5.76, predicted BPM in two seasons 3.0, fair salary $22.5M, salary $6.7M.",mock,,False
+keywords,9.0,Find bargain rim-running bigs,answer,0.12,search,True,False,3.0,2.0,archetype,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""C"", ""rank_by"": ""fair_gap""}","Understood: task: search; position: centers; ranked by: fair_gap.
+Found 5 players.
+1. Victor Wembanyama (SAS, age 23): value index 8.15, predicted BPM in two seasons 6.2, fair salary $43.8M, salary $16.9M.
+2. Donovan Clingan (POR, age 22): value index 9.37, predicted BPM in two seasons 3.5, fair salary $24.0M, salary $7.5M.
+3. Day'Ron Sharpe (BKN, age 25): value index 10.41, predicted BPM in two seasons 1.3, fair salary $18.5M, salary $6.2M.
+4. Neemias Queta (BOS, age 27): value index 6.94, predicted BPM in two seasons 0.2, fair salary $14.6M, salary $2.7M.
+5. Kel'el Ware (MIL, age 22): value index 3.50, predicted BPM in two seasons -0.4, fair salary $14.7M, salary $4.7M.",mock,,False
+keywords,10.0,"I need a playmaking guard under $25M, who's the best option?",answer,0.16,search,True,False,3.0,2.0,archetype,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""G"", ""salary_max_musd"": 25.0}","Understood: task: search; position: guards; salary: any to $25M.
+Found 5 players.
+1. Alex Caruso (OKC, age 32): value index 16.77, predicted BPM in two seasons 3.3, fair salary $12.6M, salary $19.6M.
+2. Cam Spencer (MEM, age 26): value index 16.02, predicted BPM in two seasons 3.9, fair salary $18.9M, salary $2.4M.
+3. Buddy Hield (CHI, age 34): value index 11.64, predicted BPM in two seasons 0.6, fair salary $9.3M, salary $9.7M.
+4. Kris Dunn (LAC, age 32): value index 9.87, predicted BPM in two seasons 0.5, fair salary $13.1M, salary $5.7M.
+5. Kenrich Williams (OKC, age 32): value index 9.85, predicted BPM in two seasons 0.1, fair salary $10.4M, salary $7.2M.",mock,,False
+keywords,11.0,forwards over 28 paid more than 30M ranked by value,answer,0.13,search,True,True,3.0,3.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""F"", ""age_min"": 29, ""salary_min_musd"": 30.0}","Understood: task: search; position: forwards; age: 29 to any; salary: $30M to any.
+Found 5 players.
+1. Karl-Anthony Towns (NYK, age 31): value index 10.80, predicted BPM in two seasons 5.0, fair salary $38.6M, salary $57.1M.
+2. Giannis Antetokounmpo (MIA, age 32): value index 9.54, predicted BPM in two seasons 5.8, fair salary $48.2M, salary $58.5M.
+3. Domantas Sabonis (SAC, age 30): value index 7.69, predicted BPM in two seasons 1.3, fair salary $26.4M, salary $45.5M.
+4. Paul George (BOS, age 36): value index 7.63, predicted BPM in two seasons 2.4, fair salary $29.6M, salary $54.1M.
+5. Bam Adebayo (MIA, age 29): value index 7.55, predicted BPM in two seasons 2.5, fair salary $38.0M, salary $49.8M.",mock,,False
+keywords,12.0,Who plays like Shai Gilgeous-Alexander?,answer,0.12,similar,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Shai Gilgeous-Alexander""}","Understood: task: similar; player: Shai Gilgeous-Alexander.
+Shai Gilgeous-Alexander plays as: Primary scoring creator. Most similar players:
+- Devin Booker (PHX): similarity 0.93, salary $57.1M.
+- Jalen Brunson (NYK): similarity 0.89, salary $37.7M.
+- Jaylen Brown (PHI): similarity 0.89, salary $57.1M.
+- Jamal Murray (DEN): similarity 0.88, salary $50.1M.
+- Brandon Ingram (LAC): similarity 0.87, salary $40.0M.",mock,,False
+keywords,13.0,Give me 3 cheaper alternatives to Domantas Sabonis,answer,0.1,similar,True,False,3.0,2.0,k,,True,llm,template,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Domantas Sabonis"", ""cheaper_than"": true}","Understood: task: similar; player: Domantas Sabonis; only cheaper players.
+Domantas Sabonis plays as: Rim-running big. Most similar players:
+- Isaiah Hartenstein (OKC): similarity 0.73, salary $28.5M.
+- Jakob Poeltl (TOR): similarity 0.71, salary $19.5M.
+- Alperen Sengun (HOU): similarity 0.70, salary $35.6M.
+- Oso Ighodaro (PHX): similarity 0.69, salary $2.3M.
+- Ivica Zubac (IND): similarity 0.69, salary $20.3M.",mock,,False
+keywords,14.0,Players with a game similar to Chet Holmgren,answer,0.08,similar,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Chet Holmgren""}","Understood: task: similar; player: Chet Holmgren.
+Chet Holmgren plays as: Rim-running big. Most similar players:
+- Andre Drummond (NYK): similarity 0.75, salary n/a.
+- Justin Champagnie (WAS): similarity 0.74, salary $2.7M.
+- Moussa Diabaté (CHA): similarity 0.74, salary $2.5M.
+- Yves Missi (NOP): similarity 0.73, salary $3.5M.
+- Zuby Ejiofor (ATL): similarity 0.71, salary n/a.",mock,,False
+keywords,15.0,"We can't afford Mikal Bridges, who is a cheaper replacement?",answer,0.08,similar,False,False,2.0,1.0,cheaper_than,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Mikal Bridges""}","Understood: task: potential; player: Mikal Bridges.
+Mikal Bridges: predicted BPM in two seasons -1.5 (this season -1.3); chance to be a starter in two seasons 58%.
+Main factors for Mikal Bridges: overall impact (down), age and body (down), box score (down).",mock,,False
+keywords,16.0,Top 8 comps for Derrick White,answer,0.09,similar,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Derrick White"", ""k"": 8}","Understood: task: similar; player: Derrick White; count: 8.
+Derrick White plays as: Perimeter scorer. Most similar players:
+- Immanuel Quickley (TOR): similarity 0.89, salary $32.5M.
+- Payton Pritchard (BOS): similarity 0.88, salary $7.8M.
+- Jrue Holiday (POR): similarity 0.88, salary $34.8M.
+- Cam Spencer (MEM): similarity 0.88, salary $2.4M.
+- Brandin Podziemski (GSW): similarity 0.84, salary $5.7M.
+- Davion Mitchell (MIA): similarity 0.84, salary $12.4M.
+- CJ McCollum (ATL): similarity 0.84, salary n/a.
+- Christian Anderson (CHA): similarity 0.82, salary n/a.",mock,,False
+keywords,17.0,Find me the next Draymond Green,answer,0.08,similar,False,False,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Draymond Green""}","Understood: task: potential; player: Draymond Green.
+Draymond Green: predicted BPM in two seasons -1.2 (this season -0.8); chance to be a starter in two seasons 32%.
+Main factors for Draymond Green: overall impact (down), age and body (down), change from last season (down).",mock,,False
+keywords,18.0,Who are the closest matches to Luka Doncic's style?,answer,0.08,similar,False,False,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Luka Don\u010di\u0107""}","Understood: task: potential; player: Luka Dončić.
+Luka Dončić: predicted BPM in two seasons 5.5 (this season 7.9); chance to be a starter in two seasons 100%.
+Main factors for Luka Dončić: overall impact (up), box score (up), efficiency and usage (up).",mock,,False
+keywords,19.0,Will Stephon Castle be a starter in two years?,answer,0.07,potential,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Stephon Castle""}","Understood: task: potential; player: Stephon Castle.
+Stephon Castle: predicted BPM in two seasons 2.0 (this season 3.3); chance to be a starter in two seasons 90%.
+Main factors for Stephon Castle: overall impact (up), age and body (up), ball and movement (down).",mock,,False
+keywords,20.0,What's Cooper Flagg's ceiling?,answer,0.07,potential,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Cooper Flagg""}","Understood: task: potential; player: Cooper Flagg.
+Cooper Flagg: predicted BPM in two seasons 6.7 (this season 6.7); chance to be a starter in two seasons 100%.
+Main factors for Cooper Flagg: overall impact (up), box score (up), age and body (up).",mock,,False
+keywords,21.0,Is Reed Sheppard going to develop into a real player?,answer,0.07,potential,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Reed Sheppard""}","Understood: task: potential; player: Reed Sheppard.
+Reed Sheppard: predicted BPM in two seasons -0.0 (this season 0.7); chance to be a starter in two seasons 32%.
+Main factors for Reed Sheppard: age and body (up), overall impact (up), efficiency and usage (down).",mock,,False
+keywords,22.0,Project Jalen Green's BPM two seasons from now,answer,0.07,potential,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Jalen Green""}","Understood: task: potential; player: Jalen Green.
+Jalen Green: predicted BPM in two seasons -1.6 (this season -3.8); chance to be a starter in two seasons 55%.
+Main factors for Jalen Green: overall impact (down), box score (up), efficiency and usage (up).",mock,,False
+keywords,23.0,does matas buzelis have a future as a starter,answer,0.07,potential,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Matas Buzelis""}","Understood: task: potential; player: Matas Buzelis.
+Matas Buzelis: predicted BPM in two seasons -1.4 (this season -2.8); chance to be a starter in two seasons 58%.
+Main factors for Matas Buzelis: overall impact (down), box score (up), efficiency and usage (up).",mock,,False
+keywords,24.0,How much will Dyson Daniels improve?,answer,0.09,potential,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Dyson Daniels""}","Understood: task: potential; player: Dyson Daniels.
+Dyson Daniels: predicted BPM in two seasons 2.2 (this season 4.3); chance to be a starter in two seasons 90%.
+Main factors for Dyson Daniels: overall impact (up), box score (down), ball and movement (down).",mock,,False
+keywords,25.0,Is Zach LaVine overpaid?,answer,0.07,salary,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Zach LaVine""}","Understood: task: salary; player: Zach LaVine.
+Zach LaVine: fair salary $27.0M (16.3% of the cap) vs actual $49.0M; difference $22.0M, so he is overpaid.
+Main factors for Zach LaVine: efficiency (up), scoring (up), minutes (up).",mock,,False
+keywords,26.0,What should Austin Reaves be making?,answer,0.08,salary,False,False,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Austin Reaves""}","Understood: task: potential; player: Austin Reaves.
+Austin Reaves: predicted BPM in two seasons 0.6 (this season 1.6); chance to be a starter in two seasons 90%.
+Main factors for Austin Reaves: overall impact (up), box score (up), age and body (down).",mock,,False
+keywords,27.0,Fair salary for Tyler Herro,answer,0.07,salary,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Tyler Herro""}","Understood: task: salary; player: Tyler Herro.
+Tyler Herro: fair salary $35.3M (21.4% of the cap) vs actual $33.0M; difference -$2.3M, so he is fairly paid.
+Main factors for Tyler Herro: scoring (up), defense (down), availability (up).",mock,,False
+keywords,28.0,Is Jordan Poole underpaid or overpaid right now?,answer,0.08,salary,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Jordan Poole""}","Understood: task: salary; player: Jordan Poole.
+Jordan Poole: fair salary $11.9M (7.2% of the cap) vs actual $34.0M; difference $22.2M, so he is overpaid.
+Main factors for Jordan Poole: shot profile (up), efficiency (up), rebounding (down).",mock,,False
+keywords,29.0,How much is Franz Wagner really worth?,answer,0.07,salary,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Franz Wagner""}","Understood: task: salary; player: Franz Wagner.
+Franz Wagner: fair salary $36.8M (22.3% of the cap) vs actual $41.8M; difference $5.0M, so he is overpaid.
+Main factors for Franz Wagner: playmaking (up), scoring (up), minutes (up).",mock,,False
+keywords,30.0,Does Bam Adebayo deserve a max salary?,answer,0.08,salary,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Bam Adebayo""}","Understood: task: salary; player: Bam Adebayo.
+Bam Adebayo: fair salary $38.0M (23.0% of the cap) vs actual $49.8M; difference $11.8M, so he is overpaid.
+Main factors for Bam Adebayo: minutes (up), availability (up), efficiency (up).",mock,,False
+keywords,31.0,What would a fair contract for Jaren Jackson Jr. look like in dollars?,answer,0.19,salary,False,False,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Jaren Jackson Jr.""}","Understood: task: contract; player: Jaren Jackson Jr..
+Jaren Jackson Jr., max contract signed in 2026-27: value / pay ratio n/a, verdict: not enough data.",mock,,False
+keywords,32.0,Should we draft a 20 year old with the 12th pick?,answer,3.59,simulate,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 12, ""rookie_age"": 20.0}","Understood: task: simulate; draft pick: 12; age at draft: 20.
+Verdict: DON'T TAKE. Based on 25 similar draftees.
+Typical BPM by year: -2.0, -1.2, -0.0, -0.1, -0.4.
+Year 3 range: -3.8 (bad) to 2.2 (best); 24% of analogs were below replacement in year 3.
+Typical value per dollar: 0.84.",mock,,False
+keywords,33.0,What does the career of a number 1 overall pick usually look like?,answer,0.35,simulate,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 1}","Understood: task: simulate; draft pick: 1.
+Verdict: TAKE. Based on 25 similar draftees.
+Typical BPM by year: -0.9, 0.0, 1.0, 2.7, 2.0.
+Year 3 range: -3.3 (bad) to 6.1 (best); 8% of analogs were below replacement in year 3.
+Typical value per dollar: 1.49.",mock,,False
+keywords,34.0,Simulate Dylan Harper's career,answer,0.42,simulate,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""simulate"", ""player"": ""Dylan Harper""}","Understood: task: simulate; player: Dylan Harper.
+Verdict: TAKE. Based on 25 similar draftees.
+Typical BPM by year: -0.4, 0.7, 1.8, 1.9, 2.0.
+Year 3 range: -3.3 (bad) to 4.3 (best); 8% of analogs were below replacement in year 3.
+Typical value per dollar: 1.36.",mock,,False
+keywords,35.0,Is it worth taking a 22-year-old at pick 25?,answer,0.33,simulate,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 25, ""rookie_age"": 22.0}","Understood: task: simulate; draft pick: 25; age at draft: 22.
+Verdict: DON'T TAKE. Based on 25 similar draftees.
+Typical BPM by year: -2.0, -2.0, -1.7, -1.7, -1.7.
+Year 3 range: -4.0 (bad) to 1.4 (best); 44% of analogs were below replacement in year 3.
+Typical value per dollar: 0.13.",mock,,False
+keywords,36.0,Career scenarios for VJ Edgecombe,answer,0.07,simulate,False,False,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""VJ Edgecombe""}","Understood: task: potential; player: VJ Edgecombe.
+VJ Edgecombe: predicted BPM in two seasons 0.4 (this season 0.2); chance to be a starter in two seasons 87%.
+Main factors for VJ Edgecombe: age and body (up), overall impact (up), efficiency and usage (down).",mock,,False
+keywords,37.0,"Second pick, age 19: take or pass?",answer,0.27,simulate,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 2, ""rookie_age"": 19.0}","Understood: task: simulate; draft pick: 2; age at draft: 19.
+Verdict: TAKE. Based on 25 similar draftees.
+Typical BPM by year: -2.0, -1.2, -0.6, 0.3, 0.3.
+Year 3 range: -3.3 (bad) to 4.3 (best); 20% of analogs were below replacement in year 3.
+Typical value per dollar: 1.07.",mock,,False
+keywords,38.0,Did Ben Simmons live up to his 2020 extension?,answer,0.07,contract,True,False,2.0,1.0,contract_season,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Ben Simmons""}","Understood: task: contract; player: Ben Simmons.
+Ben Simmons, max contract signed in 2022-23: value / pay ratio 0.15, verdict: overpaid.",mock,,False
+keywords,39.0,Was Klay Thompson's 2021 contract a mistake?,answer,0.17,contract,True,False,2.0,1.0,contract_season,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Klay Thompson""}","Understood: task: contract; player: Klay Thompson.
+Klay Thompson, regular contract signed in 2024-25: value / pay ratio 0.29, verdict: overpaid.",mock,,False
+keywords,40.0,Has Zion Williamson justified his contract?,answer,0.2,contract,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Zion Williamson""}","Understood: task: contract; player: Zion Williamson.
+Zion Williamson, max contract signed in 2023-24: value / pay ratio 0.58, verdict: overpaid.",mock,,False
+keywords,41.0,Did Rudy Gobert earn his 2021 deal?,answer,0.2,contract,True,False,2.0,1.0,contract_season,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Rudy Gobert""}","Understood: task: contract; player: Rudy Gobert.
+Rudy Gobert, regular contract signed in 2025-26: value / pay ratio 1.07, verdict: fair.",mock,,False
+keywords,42.0,How did Andrew Wiggins's 2018 contract work out?,answer,0.21,contract,True,False,2.0,1.0,contract_season,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Andrew Wiggins""}","Understood: task: contract; player: Andrew Wiggins.
+Andrew Wiggins, regular contract signed in 2023-24: value / pay ratio 0.59, verdict: overpaid.",mock,,False
+keywords,43.0,Is Trae Young living up to his current contract?,answer,0.21,contract,True,True,1.0,1.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Trae Young""}","Understood: task: contract; player: Trae Young.
+Trae Young, max contract signed in 2022-23: value / pay ratio 0.41, verdict: overpaid.",mock,,False
+keywords,44.0,Why does the model think Evan Mobley will improve?,answer,0.09,explain,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Evan Mobley"", ""model"": ""potential""}","Understood: task: explain; player: Evan Mobley; explain: potential.
+Evan Mobley: predicted BPM in two seasons 2.3 (this season 3.8); chance to be a starter in two seasons 82%.
+Main factors for Evan Mobley: overall impact (up), playing time (up), age and body (down).",mock,,False
+keywords,45.0,What drives Devin Booker's fair salary?,answer,0.1,explain,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Devin Booker"", ""model"": ""salary""}","Understood: task: explain; player: Devin Booker; explain: salary.
+Devin Booker: fair salary $41.1M (24.9% of the cap) vs actual $57.1M; difference $16.0M, so he is overpaid.
+Main factors for Devin Booker: scoring (up), minutes (up), rebounding (down).",mock,,False
+keywords,46.0,Explain Paolo Banchero's potential projection,answer,0.09,explain,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Paolo Banchero"", ""model"": ""potential""}","Understood: task: explain; player: Paolo Banchero; explain: potential.
+Paolo Banchero: predicted BPM in two seasons 4.2 (this season 7.7); chance to be a starter in two seasons 55%.
+Main factors for Paolo Banchero: overall impact (up), box score (up), ball and movement (up).",mock,,False
+keywords,47.0,Why is Desmond Bane rated as underpaid?,answer,0.11,explain,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Desmond Bane"", ""model"": ""salary""}","Understood: task: explain; player: Desmond Bane; explain: salary.
+Desmond Bane: fair salary $29.6M (18.0% of the cap) vs actual $39.4M; difference $9.8M, so he is overpaid.
+Main factors for Desmond Bane: shot profile (up), minutes (up), availability (up).",mock,,False
+keywords,48.0,What makes Scottie Barnes's predicted BPM so high?,answer,0.09,explain,True,True,2.0,2.0,,,True,llm,template,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Scottie Barnes"", ""model"": ""potential""}","Understood: task: explain; player: Scottie Barnes; explain: potential.
+Scottie Barnes: predicted BPM in two seasons 4.1 (this season 4.3); chance to be a starter in two seasons 100%.
+Main factors for Scottie Barnes: overall impact (up), box score (up), playing time (up).",mock,,False
+keywords,49.0,What's the weather in Chicago tomorrow?,clarification,0.01,refuse,,,,,,,,,,,,,,"I can only answer questions about NBA players: their stats, potential, fair salary, contracts and draft picks. Try 'Is Jalen Brunson overpaid?' or 'best guards under 25 earning less than $15M'.",,True,False
+keywords,50.0,Is Michael Jordanson overpaid?,clarification,0.0,refuse,,,,,,,,,,,,,,I couldn't understand the question. Try naming a player (e.g. 'Is Jalen Brunson overpaid?') or filters (e.g. 'best guards under 25 earning less than $15M').,,True,False
+gemini-3.5-flash-lite,1.0,Which centers under 23 have the best value right now?,answer,0.14,search,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""C"", ""age_max"": 22, ""rank_by"": ""value""}","Understood: task: search; position: centers; age: any to 22; ranked by: value.
+1. Aday Mara leads the group at age 21 with a value index (league median = 1.0) of 5.62, averaging 10.7 points per game and 23.1 minutes per game for OKC with a fair salary (today's cap) of $12.5M.
+
+2. Alex Sarr is ranked second at age 21 with a value index (league median = 1.0) of 4.71, putting up 10.3 points per game and 26.4 minutes per game for WAS while earning a salary this season of $12.4M.
+
+3. Khaman Maluach ranks third at age 20 with a value index (league median = 1.0) of 3.99, recording 7.6 points per game and 19.5 minutes per game for PHX on a salary this season of $6.3M.
+
+4. Yang Hansen sits fourth at age 21 with a value index (league median = 1.0) of 0.67, playing 8.4 minutes per game for POR and scoring 2.9 points per game with a salary this season of $4.6M.
+
+5. Rocco Zikarsky rounds out the list at age 20 with a value index (league median = 1.0) of 0.00, logging 1.7 minutes per game for MIN and a fair salary (today's cap) of $10.0M.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,2.0,List the 10 most underpaid forwards in the league,answer,0.19,search,True,False,3.0,2.0,rank_by,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""F"", ""limit"": 10}","Understood: task: search; position: forwards; count: 10.
+1. Corey Kispert ranks 1st as a perimeter scorer for ATL at age 27, averaging 9.1 points and 14.8 minutes per game with an 8.0 BPM and a 19.06 value index.
+2. Trey Lyles is ranked 2nd as a 3-and-D wing for MIN at age 31, posting 7.1 points and 20.6 minutes per game alongside a 2.2 BPM and a 13.76 value index.
+3. Matisse Thybulle holds the 3rd spot as a 3-and-D wing for LAL at age 29, recording 7.2 points and 24.1 minutes per game with a 3.0 BPM and a 13.68 value index.
+4. Robert Williams III is ranked 4th as a rim-running big for POR at age 29, contributing 5.6 points and 16.6 minutes per game with a 5.4 BPM and a 12.06 value index.
+5. Cooper Flagg stands at 5th as a primary scoring creator for DAL at age 20, producing 25.7 points and 34.6 minutes per game with a 6.7 BPM and an 11.47 value index.
+6. Karl-Anthony Towns takes 6th as a scoring big for NYK at age 31, averaging 21.5 points and 32.6 minutes per game with a 7.3 BPM and a 10.80 value index.
+7. Sam Hauser is ranked 7th as a 3-and-D wing for BOS at age 29, putting up 8.2 points and 21.0 minutes per game with a 2.1 BPM and a 10.60 value index.
+8. Kris Murray ranks 8th as an energy wing for MEM at age 26, logging 4.3 points and 18.5 minutes per game with a 1.9 BPM and a 10.58 value index.
+9. Daniel Gafford holds the 9th position for DAL at age 28, tallying 10.2 points and 23.6 minutes per game with a 1.9 BPM and a 10.07 value index.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,3.0,Cheapest guards older than 30,answer,0.15,search,True,True,3.0,3.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""G"", ""age_min"": 31, ""rank_by"": ""salary""}","Understood: task: search; position: guards; age: 31 to any; ranked by: salary.
+1. Marcus Smart is a 32-year-old perimeter scorer for HOU with a salary this season of $5.4M, averaging 6.7 points per game and 22.5 minutes per game while posting a BPM this season of -2.9.
+2. Kris Dunn is a 32-year-old energy wing for LAC earning a salary this season of $5.7M, putting up 6.4 points per game in 24.0 minutes per game with a BPM this season of 1.6.
+3. Kenrich Williams is a 32-year-old 3-and-D wing playing for OKC with a salary this season of $7.2M, averaging 8.4 points per game and 22.1 minutes per game alongside a BPM this season of 1.1.
+4. Buddy Hield is a 34-year-old 3-and-D wing for CHI who has a salary this season of $9.7M, recording 10.7 points per game and 19.7 minutes per game with a BPM this season of 2.0.
+5. T.J. McConnell is a 34-year-old playmaking guard for IND with a salary this season of $11.0M, contributing 7.3 points per game in 14.8 minutes per game while maintaining a BPM this season of 2.0.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,4.0,Show me stretch bigs earning between $5M and $20M,answer,0.12,search,True,False,4.0,1.0,"position,salary_max_musd,salary_min_musd",,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""archetype"": ""stretch big""}","Understood: task: search; archetype: stretch big.
+1. Brook Lopez is 38 years old playing for LAC with a salary this season of $9.2M and a fair salary (today's cap) of $14.4M, averaging 13.2 points per game in 24.3 minutes per game.
+2. Jalen Smith is 26 years old playing for CHI with a salary this season of $9.4M and a fair salary (today's cap) of $18.1M, averaging 12.9 points per game in 25.5 minutes per game.
+3. Moritz Wagner is 29 years old playing for BKN with a fair salary (today's cap) of $7.7M, averaging 9.5 points per game and 1.7 BPM this season.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,5.0,"Young players with the highest upside, 21 or younger",answer,0.14,search,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""age_max"": 21, ""rank_by"": ""potential""}","Understood: task: search; age: any to 21; ranked by: potential.
+1. Cooper Flagg is a 20-year-old primary scoring creator for DAL averaging 25.7 points per game with a 6.7 BPM and a 100% chance to be a starter in two seasons.
+2. Cameron Boozer is a 19-year-old scoring big for MEM averaging 16.6 points per game with a 2.2 BPM and an 85% chance to be a starter in two seasons.
+3. Dylan Harper is a 20-year-old primary scoring creator for SAS putting up 18.9 points per game with a 3.1 BPM and a 90% chance to be a starter in two seasons.
+4. Joan Beringer is a 20-year-old rim-running big for MIN averaging 5.3 points per game with a 2.4 BPM and a 55% chance to be a starter in two seasons.
+5. Darryn Peterson is a 20-year-old playmaking guard for UTA recording 15.6 points per game with a -0.8 BPM and an 87% chance to be a starter in two seasons.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,6.0,Top 5 3-and-D wings making less than 10 million,answer,0.13,search,True,False,4.0,3.0,archetype,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""F"", ""salary_max_musd"": 10.0, ""archetype"": ""3-and-D"", ""limit"": 5}","Understood: task: search; position: forwards; salary: any to $10M; archetype: 3-and-D; count: 5.
+1. Kenrich Williams is a 3-and-D wing for OKC making $7.2M at age 32, averaging 8.4 points per game with a 1.1 BPM this season and a fair salary of $10.4M.
+2. Ziaire Williams plays for LAL as a 3-and-D wing at age 25, earning a salary this season of $6.2M while putting up 9.1 points per game and a 0.5 BPM.
+3. Julian Champagnie represents SAS as a 3-and-D wing aged 25 with a salary this season of $3.0M, averaging 10.5 points per game and a 1.3 BPM.
+4. Jamison Battle is a 3-and-D wing for TOR at age 25, recording 9.8 points per game and a salary this season of $2.3M with a value index of 5.01.
+5. Ryan Dunn is a 24-year-old 3-and-D wing for PHX with a salary this season of $2.8M, averaging 4.2 points per game and a 0.2 BPM.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,7.0,Who has the best BPM among guards this season?,answer,0.1,search,True,False,2.0,2.0,,limit,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""G"", ""rank_by"": ""bpm"", ""limit"": 1}","Understood: task: search; position: guards; ranked by: bpm; count: 1.
+Mike Conley of the BOS has the best BPM among guards this season, registering a BPM this season of 15.5 and a rank of 1 at age 39. He is currently playing 10.3 minutes per game this season and averaging 5.2 points per game this season.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,8.0,Best value players in 2024-25,answer,0.85,search,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""season"": 2024, ""rank_by"": ""value""}","Understood: task: search; season: 2024-25; ranked by: value.
+1. Nikola Jokic leads the group at age 29 with a value index of 7.86, putting up 29.6 points per game and a BPM this season of 13.3.
+2. Shai Gilgeous-Alexander is ranked second at age 26 with a value index of 7.08, averaging 32.7 points per game and an actual minus fair salary of -$9.2M.
+3. Luke Kornet sits at rank 3 at age 29, recording a value index of 6.49 and a salary this season of $2.1M.
+4. Ty Jerome holds rank 4 at age 27 with a value index of 6.42, a salary this season of $2.6M, and an actual minus fair salary of -$11.1M.
+5. Payton Pritchard rounds out the top five at age 27 with a value index of 5.76, scoring 14.3 points per game and an actual minus fair salary of -$14.6M.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,9.0,Find bargain rim-running bigs,answer,0.15,search,True,True,3.0,3.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""C"", ""archetype"": ""rim-running big"", ""rank_by"": ""fair_gap""}","Understood: task: search; position: centers; archetype: rim-running big; ranked by: fair_gap.
+1. Donovan Clingan is playing for POR at age 22 with a salary this season of $7.5M and a value index (league median = 1.0) of 9.37. He averages 11.3 points per game this season and has a fair salary (today's cap) of $24.0M.
+
+2. Day'Ron Sharpe is playing for BKN at age 25, earning a salary this season of $6.2M while holding a value index (league median = 1.0) of 10.41. He puts up 9.0 points per game this season alongside a fair salary (today's cap) of $18.5M.
+
+3. Neemias Queta is with BOS at age 27, recording a salary this season of $2.7M and a value index (league median = 1.0) of 6.94. He logs 10.8 points per game this season with a fair salary (today's cap) of $14.6M.
+
+4. Ryan Kalkbrenner plays for CHA at age 25, taking home a salary this season of $2.4M with a value index (league median = 1.0) of 4.26. He contributes 4.3 points per game this season and a fair salary (today's cap) of $12.1M.
+
+5. Yves Missi is with NOP at age 22, featuring a salary this season of $3.5M and a value index (league median = 1.0) of 0.64. He records 5.1 points per game this season and a fair salary (today's cap) of $11.5M.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,10.0,"I need a playmaking guard under $25M, who's the best option?",answer,0.12,search,True,False,3.0,2.0,archetype,limit,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""G"", ""salary_max_musd"": 25.0, ""archetype"": ""playmaking"", ""rank_by"": ""value"", ""limit"": 1}","Understood: task: search; position: guards; salary: any to $25M; archetype: playmaking; ranked by: value; count: 1.
+Davion Mitchell is the best option for this role, ranking 1 as a playmaking guard for MIA at age 28. He logs 35.4 minutes per game this season with 15.7 points per game and a BPM this season of 1.0. His salary this season is $12.4M, which is -$12.4M compared to his fair salary (today's cap) of $24.8M, and he has a 90% chance to be a starter in two seasons with a value index (league median = 1.0) of 6.39.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,11.0,forwards over 28 paid more than 30M ranked by value,answer,0.13,search,True,False,3.0,2.0,salary_min_musd,,True,llm,llm,True,1.0,1.0,"{""intent"": ""search"", ""position"": ""F"", ""age_min"": 29, ""salary_min_musd"": 30.01, ""rank_by"": ""value""}","Understood: task: search; position: forwards; age: 29 to any; salary: $30.01M to any; ranked by: value.
+1. Karl-Anthony Towns leads the group at age 31 for NYK with a value index of 10.80 and a salary this season of $57.1M while averaging 21.5 points per game.
+2. Giannis Antetokounmpo ranks second at age 32 for MIA with a value index of 9.54, a salary this season of $58.5M, and 27.9 points per game.
+3. Domantas Sabonis is third at age 30 for SAC with a value index of 7.69, a salary this season of $45.5M, and 13.9 points per game.
+4. Paul George sits fourth at age 36 for BOS with a value index of 7.63, a salary this season of $54.1M, and 18.2 points per game.
+5. Bam Adebayo rounds out the list at age 29 for MIA with a value index of 7.55, a salary this season of $49.8M, and 19.2 points per game.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,12.0,Who plays like Shai Gilgeous-Alexander?,answer,0.15,similar,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Shai Gilgeous-Alexander""}","Understood: task: similar; player: Shai Gilgeous-Alexander.
+1. Devin Booker matches Shai Gilgeous-Alexander with a style similarity (0-1) of 0.93, averaging 24.8 points per game and 35.0 minutes per game with a BPM this season of 1.4 at age 30 on a salary this season of $57.1M for PHX.
+2. Jalen Brunson shares a style similarity (0-1) of 0.89, putting up 25.3 points per game and 35.1 minutes per game with a BPM this season of 3.2 at age 30 and a salary this season of $37.7M for NYK.
+3. Jaylen Brown has a style similarity (0-1) of 0.89, recording 21.4 points per game in 33.2 minutes per game with a BPM this season of 0.7 at age 30 and a salary this season of $57.1M for PHI.
+4. Jamal Murray posts a style similarity (0-1) of 0.88, scoring 25.9 points per game over 36.2 minutes per game with a BPM this season of 5.6 at age 29 on a salary this season of $50.1M for DEN.
+5. Brandon Ingram registers a style similarity (0-1) of 0.87, contributing 18.8 points per game and 32.8 minutes per game with a BPM this season of -6.9 at age 29 and a salary this season of $40.0M for LAC.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,13.0,Give me 3 cheaper alternatives to Domantas Sabonis,answer,0.13,similar,True,True,3.0,3.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Domantas Sabonis"", ""k"": 3, ""cheaper_than"": true}","Understood: task: similar; player: Domantas Sabonis; count: 3; only cheaper players.
+1. Isaiah Hartenstein is 28 years old with a salary this season of $28.5M, playing 26.5 minutes per game and scoring 7.8 points per game with a BPM this season of 1.6 and a style similarity (0-1) of 0.73.
+
+2. Jakob Poeltl is 31 years old with a salary this season of $19.5M, playing 26.2 minutes per game and scoring 10.1 points per game with a BPM this season of -0.3 and a style similarity (0-1) of 0.71.
+
+3. Alperen Sengun is 24 years old with a salary this season of $35.6M, playing 33.3 minutes per game and scoring 22.4 points per game with a BPM this season of 8.7 and a style similarity (0-1) of 0.70.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,14.0,Players with a game similar to Chet Holmgren,answer,0.14,similar,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Chet Holmgren""}","Understood: task: similar; player: Chet Holmgren.
+1. Andre Drummond plays for NYK at age 33 with a style similarity (0-1) of 0.75 and 3.6 points per game this season.
+2. Justin Champagnie is a WAS energy wing at age 25 with a style similarity (0-1) of 0.74 and a BPM this season of 4.0.
+3. Moussa Diabaté serves as a rim-running big for CHA at age 25, averaging 10.5 points per game this season with a style similarity (0-1) of 0.74.
+4. Yves Missi is 22 years old on NOP, recording 5.1 points per game this season and a style similarity (0-1) of 0.73.
+5. Zuby Ejiofor plays for ATL at age 22 with a style similarity (0-1) of 0.71 and 14.6 minutes per game this season.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,15.0,"We can't afford Mikal Bridges, who is a cheaper replacement?",answer,1.21,similar,True,True,2.0,2.0,,,True,llm,llm,False,1.0,3.0,"{""intent"": ""similar"", ""player"": ""Mikal Bridges"", ""cheaper_than"": true}","Understood: task: similar; player: Mikal Bridges; only cheaper players.
+1.
+Jordan Hawkins is a perimeter scorer for CHI at age 24, playing 15.2 minutes per game and scoring 7.3 points per game with a BPM this season of -3.2 and a salary this season of $7.0M, showing a style similarity (0-1) of 0.88.
+Marcus Sasser is a perimeter scorer for DAL at age 26, playing 12.9 minutes per game and scoring 4.4 points per game with a BPM this season of -4.8 and a salary this season of $5.2M, showing a style similarity (0-1) of 0.78.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,16.0,Top 8 comps for Derrick White,answer,0.16,similar,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Derrick White"", ""k"": 8}","Understood: task: similar; player: Derrick White; count: 8.
+1. Immanuel Quickley has a style similarity (0-1) of 0.89, playing 32.6 minutes per game with 16.9 points per game and a salary this season of $32.5M.
+2. Payton Pritchard is a perimeter scorer with a style similarity (0-1) of 0.88, averaging 13.7 points per game and 28.3 minutes per game.
+3. Jrue Holiday matches with a style similarity (0-1) of 0.88, recording 13.8 points per game and a BPM this season of 4.0.
+4. Cam Spencer registers a style similarity (0-1) of 0.88 and a BPM this season of 6.1 while earning a salary this season of $2.4M.
+5. Brandin Podziemski shows a style similarity (0-1) of 0.84, logging 33.0 minutes per game and 16.3 points per game.
+6. Davion Mitchell is a playmaking guard with a style similarity (0-1) of 0.84, playing 35.4 minutes per game with 15.7 points per game.
+7. CJ McCollum comes in with a style similarity (0-1) of 0.84 and 14.5 points per game across 26.4 minutes per game.
+8. Christian Anderson rounds out the comps with a style similarity (0-1) of 0.82, averaging 6.7 points per game and 15.7 minutes per game.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,17.0,Find me the next Draymond Green,answer,0.1,similar,True,False,1.0,1.0,,k,True,llm,llm,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Draymond Green"", ""k"": 1}","Understood: task: similar; player: Draymond Green; count: 1.
+Marcus Smart plays for HOU at age 32 as a Perimeter scorer with a style similarity (0-1) of 0.63. He averages 6.7 points per game this season in 22.5 minutes per game this season, alongside a BPM this season of -2.9 and a salary this season of $5.4M.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,18.0,Who are the closest matches to Luka Doncic's style?,answer,0.12,similar,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""similar"", ""player"": ""Luka Don\u010di\u0107""}","Understood: task: similar; player: Luka Dončić.
+1. Jayson Tatum is the closest style match at 0.94, posting 26.7 points per game with a BPM this season of 6.5.
+2. Anthony Edwards matches with a 0.91 similarity score, averaging 33.2 points per game and an 8.1 BPM this season.
+3. Deni Avdija records a style similarity of 0.89 while putting up 24.0 points per game and a BPM this season of 6.7.
+4. Cade Cunningham shares an 0.88 similarity score, recording 24.2 points per game and a 5.2 BPM this season.
+5. Brandon Miller also matches at 0.88 similarity, averaging 19.5 points per game with a BPM this season of -3.2.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,19.0,Will Stephon Castle be a starter in two years?,answer,0.1,potential,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Stephon Castle""}","Understood: task: potential; player: Stephon Castle.
+Stephon Castle has a 90% chance to be a starter in two seasons for SAS at age 22, with a salary this season of $10.0M. He currently logs 31.3 minutes per game and averages 17.6 points per game, alongside a BPM this season of 3.3 and a predicted BPM in two seasons of 2.0. His overall impact and his age and body push the prediction up, while ball and movement lower it.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,20.0,What's Cooper Flagg's ceiling?,answer,0.11,potential,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Cooper Flagg""}","Understood: task: potential; player: Cooper Flagg.
+Cooper Flagg has a 100% chance to be a starter in two seasons for DAL, while earning a salary this season of $14.5M at age 20. He is currently averaging 25.7 points per game in 34.6 minutes per game, alongside a BPM this season of 6.7 and a predicted BPM in two seasons of 6.7. His overall impact, box score, and age and body push the prediction up.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,21.0,Is Reed Sheppard going to develop into a real player?,answer,0.12,potential,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Reed Sheppard""}","Understood: task: potential; player: Reed Sheppard.
+Reed Sheppard is currently 22 years old, playing 19.3 minutes per game for HOU with a salary of $11.1M and averaging 8.9 points per game this season alongside a BPM of 0.7. Looking ahead, the projection places his predicted BPM in two seasons at -0.0 and gives him a 32% chance to be a starter in two seasons. His age and body along with overall impact push the projection up, while efficiency and usage lower it.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,22.0,Project Jalen Green's BPM two seasons from now,answer,0.11,potential,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Jalen Green""}","Understood: task: potential; player: Jalen Green.
+Jalen Green is projected to have a BPM of -1.6 for the 2026-27 season with NOP at age 24, alongside a 55% chance to be a starter. This upward projection is driven by box score stats, efficiency, and usage, while overall impact weighs the prediction down. This season, Green has recorded 12.9 points per game, 27.4 minutes per game, a BPM of -3.8, and a salary of $36.3M.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,23.0,does matas buzelis have a future as a starter,answer,0.11,potential,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Matas Buzelis""}","Understood: task: potential; player: Matas Buzelis.
+Matas Buzelis has a 58% chance to be a starter in two seasons for CHI. At age 22, he currently averages 15.7 points per game in 28.4 minutes per game with a salary of $5.7M and a -2.8 BPM, while his predicted BPM in two seasons improves to -1.4. This projection is pushed upward by his box score as well as his efficiency and usage, though it is lowered by his overall impact.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,24.0,How much will Dyson Daniels improve?,answer,0.11,potential,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""potential"", ""player"": ""Dyson Daniels""}","Understood: task: potential; player: Dyson Daniels.
+Dyson Daniels will maintain a solid rotation role with a predicted BPM in two seasons of 2.2 and a 90% chance to be a starter in two seasons, while earning a salary this season of $25.0M at age 23 for ATL. His overall impact pushes the projection up, while his box score and ball and movement factors lower it. This season, he has averaged 32.3 minutes per game, 9.4 points per game, and a BPM this season of 4.3.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,25.0,Is Zach LaVine overpaid?,answer,0.12,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Zach LaVine""}","Understood: task: salary; player: Zach LaVine.
+Zach LaVine is overpaid for the 2026-27 season with SAC at age 31. His actual salary this season is $49.0M, while his fair salary is $27.0M, creating a difference of $22.0M against a salary cap 2026-27 of $165.0M. He is averaging 20.3 points per game and 32.9 minutes per game with a BPM this season of 0.7. His efficiency, scoring, and minutes push the salary prediction up, but not enough to match his massive pay.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,26.0,What should Austin Reaves be making?,answer,0.12,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Austin Reaves""}","Understood: task: salary; player: Austin Reaves.
+Austin Reaves is underpaid for the 2026-27 season with LAL. At age 28, he is currently making $14.9M while holding a fair salary of $40.0M, which represents a share of cap of 24.2% based on a salary cap 2026-27 of $165.0M. This results in an actual minus fair salary of -$25.1M, driven heavily by his scoring, minutes, and efficiency that push his valuation up. His on-court production includes 24.5 points per game this season across 36.0 minutes per game this season, alongside a BPM this season of 1.6.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,27.0,Fair salary for Tyler Herro,answer,0.11,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Tyler Herro""}","Understood: task: salary; player: Tyler Herro.
+Tyler Herro is fairly paid for the 2026-27 season on the MIL, where he plays 31.7 minutes per game at age 27. His scoring and availability push his fair salary prediction up, while his defense lowers it. His fair salary share of the cap is 21.4%, equating to a fair salary of $35.3M against an actual salary of $33.0M and a salary cap of $165.0M, resulting in an actual minus fair salary of -$2.3M alongside 21.2 points per game and a BPM of 2.5.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,28.0,Is Jordan Poole underpaid or overpaid right now?,answer,0.1,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Jordan Poole""}","Understood: task: salary; player: Jordan Poole.
+Jordan Poole is overpaid this season for BKN at age 27, earning an actual salary of $34.0M compared to a fair salary of $11.9M. His shot profile and efficiency push his fair value up, while his rebounding pulls it down. Ultimately, this results in an actual minus fair salary of $22.2M while playing 21.3 minutes per game.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,29.0,How much is Franz Wagner really worth?,answer,0.12,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Franz Wagner""}","Understood: task: salary; player: Franz Wagner.
+Franz Wagner is currently overpaid on the ORL roster for the 2026-27 season at an actual salary of $41.8M compared to a fair salary of $36.8M, representing a difference of $5.0M. The 25-year-old averages 24.7 points and 35.6 minutes per game while posting a 2.1 BPM. Playmaking, scoring, and minutes are the strongest factors pushing this valuation up, though his pay still exceeds his 22.3% share of the $165.0M cap.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,30.0,Does Bam Adebayo deserve a max salary?,answer,0.11,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Bam Adebayo""}","Understood: task: salary; player: Bam Adebayo.
+Bam Adebayo is overpaid for the 2026-27 season on MIA at age 29. He averages 19.2 points per game and 33.1 minutes per game with a BPM of 3.8. His actual salary is $49.8M against a fair salary of $38.0M based on a fair salary share of cap of 23.0%, making him overpaid by $11.8M compared to the 2026-27 salary cap of $165.0M. His minutes, availability, and efficiency are the strongest factors raising his prediction.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,31.0,What would a fair contract for Jaren Jackson Jr. look like in dollars?,answer,0.12,salary,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""salary"", ""player"": ""Jaren Jackson Jr.""}","Understood: task: salary; player: Jaren Jackson Jr..
+Jaren Jackson Jr. is overpaid for the 2026-27 season with UTA at age 27, currently making $49.0M. A fair salary for him based on today's cap is $16.4M, representing a 9.9% share of the cap, which leaves a difference of $32.6M compared to his actual salary. His scoring and efficiency push his fair salary prediction up, while his shot profile pushes it down.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,32.0,Should we draft a 20 year old with the 12th pick?,answer,0.34,simulate,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 12, ""rookie_age"": 20.0}","Understood: task: simulate; draft pick: 12; age at draft: 20.
+Verdict is DON'T TAKE based on 25 analogs, yielding a typical value per dollar of 0.84 and a 24% share of analogs below replacement in year 3. Projected year 1 typical minutes are 1197 with a fair salary of $9.6M, while year 5 typical minutes reach 1755 with a fair salary of $17.5M. Analogs include Alec Burks, Jeremy Lamb, Steven Adams, Dario Šarić, and Trey Lyles.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,33.0,What does the career of a number 1 overall pick usually look like?,answer,0.36,simulate,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 1}","Understood: task: simulate; draft pick: 1.
+The verdict is TAKE based on 25 analogs, yielding a typical value per dollar of 1.49. In year 1, a typical number 1 overall pick plays 1780 minutes with a fair salary of $26.1M and a typical BPM of -0.9. Progression continues steadily, reaching a typical BPM of 2.7 and a fair salary of $36.7M in year 4. Notable historical analogs include Derrick Rose, Blake Griffin, John Wall, Anthony Bennett, and Karl-Anthony Towns.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,34.0,Simulate Dylan Harper's career,answer,0.49,simulate,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""simulate"", ""player"": ""Dylan Harper""}","Understood: task: simulate; player: Dylan Harper.
+Verdict: TAKE. Across 25 analogs including Eric Gordon, James Harden, Bradley Beal, D'Angelo Russell, and Jayson Tatum, Dylan Harper projects to start with a typical year 1 BPM of -0.4 in 1824 minutes and a fair salary of $17.0M, ranging from a -2.8 bad scenario to a 0.7 best scenario. By year 3, typical minutes increase to 2112 with a typical BPM of 1.8 and an 8% share of analogs below replacement, while a fair salary of $30.7M accompanies a range from -3.3 to 4.3. In year 5, he projects for 1901 typical minutes, a typical BPM of 2.0 (best 5.1, bad -1.7), and a fair salary of $32.7M, culminating in a typical value per dollar of 1.36.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,35.0,Is it worth taking a 22-year-old at pick 25?,answer,0.38,simulate,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 25, ""rookie_age"": 22.0}","Understood: task: simulate; draft pick: 25; age at draft: 22.
+Verdict: DON'T TAKE. Across the 25 analogs, typical year 1 minutes are 399 with a fair salary of $8.6M, while year 5 typical minutes reach 710 alongside a fair salary of $18.0M. The typical value per dollar stands at 0.13, and 44% of analogs fall below replacement in year 3. Notable analogs include Frank Williams, Tony Allen, Morris Almond, Dominique Jones, and MarShon Brooks.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,36.0,Career scenarios for VJ Edgecombe,answer,0.97,simulate,True,True,1.0,1.0,,,True,llm,llm,False,1.0,3.0,"{""intent"": ""simulate"", ""player"": ""VJ Edgecombe""}","Understood: task: simulate; player: VJ Edgecombe.
+The verdict is TAKE, supported by 25 analogs including James Harden, Bradley Beal, Franz Wagner, Jamal Murray, and Jayson Tatum, with a typical value per dollar of 1.28 and a share of analogs below replacement in year 3 of 12%.
+In year 1, VJ Edgecombe is projected for 1764 typical minutes, a fair salary of $13.5M, and a BPM ranging from a bad scenario (P10) of -2.5 to a best scenario (P90) of 0.7, with a typical (P50) of -0.5.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,37.0,"Second pick, age 19: take or pass?",answer,0.41,simulate,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""simulate"", ""draft_pick"": 2, ""rookie_age"": 19.0}","Understood: task: simulate; draft pick: 2; age at draft: 19.
+The verdict is TAKE based on 25 analogs including Tyson Chandler, Marvin Williams, Kevin Durant, Michael Beasley, and Michael Kidd-Gilchrist. In year 1, the typical minutes are 1780 with a fair salary of $17.7M, and by year 3 the fair salary grows to $22.7M while the typical value per dollar reaches 1.07.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,38.0,Did Ben Simmons live up to his 2020 extension?,clarification,0.01,contract,False,False,2.0,0.0,"contract_season,player",,False,,,,,,,I have no data for Ben Simmons for the requested season.,,,False
+gemini-3.5-flash-lite,39.0,Was Klay Thompson's 2021 contract a mistake?,clarification,0.01,contract,False,False,2.0,0.0,"contract_season,player",,False,,,,,,,I have no data for Klay Thompson for the requested season.,,,False
+gemini-3.5-flash-lite,40.0,Has Zion Williamson justified his contract?,answer,0.23,contract,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Zion Williamson""}","Understood: task: contract; player: Zion Williamson.
+Zion Williamson is currently overpaid on his max contract signed for the 2023-24 season, having a value / pay ratio of 0.58. His salary began at $34.0M in 2023 with 7.5 win shares and a BPM of 3.8, before shifting to $36.7M in 2024 with 2.5 win shares and a BPM of 7.0. The deal continues with a salary of $39.4M in 2025 alongside 6.1 win shares and a BPM of 2.9, and concludes with $42.2M in 2026 backed by 2.3 win shares and a BPM of 3.6, with a fair salary share of cap of 22.2% at signing.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,41.0,Did Rudy Gobert earn his 2021 deal?,clarification,0.01,contract,False,False,2.0,0.0,"contract_season,player",,False,,,,,,,I have no data for Rudy Gobert for the requested season.,,,False
+gemini-3.5-flash-lite,42.0,How did Andrew Wiggins's 2018 contract work out?,clarification,0.01,contract,False,False,2.0,0.0,"contract_season,player",,False,,,,,,,I have no data for Andrew Wiggins for the requested season.,,,False
+gemini-3.5-flash-lite,43.0,Is Trae Young living up to his current contract?,answer,0.22,contract,True,True,1.0,1.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""contract"", ""player"": ""Trae Young""}","Understood: task: contract; player: Trae Young.
+Trae Young is considered overpaid on his max contract signed in 2022-23, generating a value / pay ratio of 0.41. During the 2022-23 season he earned $37.1M with 6.7 win shares and a BPM of 3.3, while his salary increases through the 2026-27 season to $49.0M alongside a projected BPM of -0.2 and 1.5 win shares.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,44.0,Why does the model think Evan Mobley will improve?,answer,0.1,explain,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Evan Mobley"", ""model"": ""potential""}","Understood: task: explain; player: Evan Mobley; explain: potential.
+The model actually predicts Evan Mobley will see his BPM change to 2.3 in two seasons while maintaining an 82% chance to be a starter at age 25 for CLE. His overall impact and playing time push the prediction up, while his age and body push the prediction down.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,45.0,What drives Devin Booker's fair salary?,answer,0.12,explain,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Devin Booker"", ""model"": ""salary""}","Understood: task: explain; player: Devin Booker; explain: salary.
+Devin Booker is currently overpaid for the 2026-27 season on the PHX roster at the age of 30, earning an actual salary of $57.1M compared to a fair salary of $41.1M, which leaves an actual minus fair salary of $16.0M with a fair salary, share of cap of 24.9% based on a salary cap 2026-27 of $165.0M. He averages 24.8 points per game and 35.0 minutes per game alongside a BPM this season of 1.4. His scoring and minutes push his fair salary prediction up, while his rebounding pushes it down.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,46.0,Explain Paolo Banchero's potential projection,answer,0.11,explain,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Paolo Banchero"", ""model"": ""potential""}","Understood: task: explain; player: Paolo Banchero; explain: potential.
+Paolo Banchero is projected for the 2026-27 season with ORL at age 24, earning a salary this season of $41.5M. He currently averages 24.5 points per game and 33.8 minutes per game, posting a BPM this season of 7.7. In two seasons, his predicted BPM is 4.2 with a 55% chance to be a starter. Overall impact, box score, and ball and movement push this prediction up.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,47.0,Why is Desmond Bane rated as underpaid?,answer,0.11,explain,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Desmond Bane"", ""model"": ""salary""}","Understood: task: explain; player: Desmond Bane; explain: salary.
+Desmond Bane is rated as overpaid for the 2026-27 season with the ORL team at age 28. His actual salary is $39.4M while his fair salary is $29.6M, making him overpaid by $9.8M, with a fair salary share of cap of 18.0% based on a salary cap 2026-27 of $165.0M. He averages 18.8 points per game and 34.2 minutes per game this season, alongside a BPM this season of -0.3. His shot profile, minutes, and availability push the prediction up.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,48.0,What makes Scottie Barnes's predicted BPM so high?,answer,0.11,explain,True,True,2.0,2.0,,,True,llm,llm,True,1.0,1.0,"{""intent"": ""explain"", ""player"": ""Scottie Barnes"", ""model"": ""potential""}","Understood: task: explain; player: Scottie Barnes; explain: potential.
+Scottie Barnes is projected to maintain a strong level of performance with a predicted BPM of 4.1 in two seasons and a 100% chance to be a starter. His high prediction is driven upward by his overall impact, strong box score production, and heavy playing time of 35.3 minutes per game this season. He currently posts 28.7 points per game and a BPM this season of 4.3 while earning a salary of $41.8M at age 25 for TOR.",gemini:gemini-3.5-flash-lite,,False
+gemini-3.5-flash-lite,49.0,What's the weather in Chicago tomorrow?,clarification,0.0,refuse,,,,,,,,,,,,,,"I can only answer questions about NBA players: their stats, potential, fair salary, contracts and draft picks. Try 'Is Jalen Brunson overpaid?' or 'best guards under 25 earning less than $15M'.",,True,False
+gemini-3.5-flash-lite,50.0,Is Michael Jordanson overpaid?,clarification,0.01,refuse,,,,,,,,,,,,,,I have no data for Michael Jordan for the requested season.,,True,False
