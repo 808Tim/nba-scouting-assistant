@@ -1,25 +1,30 @@
-// Career simulator (P1): a real player from his draft slot, or a made-up draft prospect.
+// Simulator: a current player's next five seasons (career forecast), or what a draft pick usually becomes.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { PlayerProfile, SimulateResult } from '../api/types'
+import type { ForecastResult, PickResult, PlayerProfile, Triple } from '../api/types'
 import PlayerAvatar from '../components/PlayerAvatar'
 import { PlayerPicker } from '../components/PlayerSearch'
 import TeamLogo from '../components/TeamLogo'
-import { ErrorNote, Loading, Section, Stat, Verdict } from '../components/ui'
-import { SimFanChart, SimSalaryChart } from '../features/charts/Charts'
+import { ErrorNote, Loading, Section, Stat } from '../components/ui'
+import { ForecastFanChart } from '../features/charts/Charts'
 import { age, money, num, pct, seasonStr, signed } from '../lib/format'
+import { ROLE_STATS } from '../lib/roles'
 
-const DEFAULT_PLAYER = 1642843 // Cooper Flagg: a rookie, so most of the five years are still ahead
-const LIVE_SEASON = 2026
+const DEFAULT_PLAYER = 1642843 // Cooper Flagg: a rookie, the whole forecast is ahead of him
+const MAX_AGE = 40
+
+const FLAG_NOTES: Record<string, string> = {
+  few_analogs: 'Few comparable players at his age, so the ranges are wide.',
+  few_survivors: 'In some seasons fewer than 5 comparable players still had a regular role: treat those numbers as rough.',
+  low_minutes: 'He has played few minutes so far, so his current numbers are noisy.',
+}
 
 export default function SimulatorPage() {
   const [params, setParams] = useSearchParams()
-  const mode = params.get('mode') === 'prospect' ? 'prospect' : 'player'
+  const mode = params.get('mode') === 'pick' || params.get('mode') === 'prospect' ? 'pick' : 'player'
   const playerId = Number(params.get('player') ?? DEFAULT_PLAYER)
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health })
-  const stub = health.data?.models.p1?.stub
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -36,12 +41,13 @@ export default function SimulatorPage() {
         <div>
           <h1 className="scoreboard text-6xl">Career simulator</h1>
           <p className="mt-2 max-w-prose text-muted">
-            Five seasons from the draft: how good he is likely to be, how much he should earn, and whether he was worth the
-            pick. Built from what players drafted in a similar spot, at a similar age and with a similar style became.
+            {mode === 'player'
+              ? 'His next five seasons: will he still play, how good he is likely to be, and his numbers for the role he plays. Built from what players who looked like him at the same age went on to do.'
+              : 'What players drafted near a pick usually became by their third season, from every draft since 2000.'}
           </p>
         </div>
         <div role="tablist" aria-label="What to simulate" className="glass flex rounded-chip p-1">
-          {([['player', 'A player'], ['prospect', 'A draft prospect']] as const).map(([m, label]) => (
+          {([['player', 'A player'], ['pick', 'A draft pick']] as const).map(([m, label]) => (
             <button
               key={m}
               role="tab"
@@ -55,76 +61,67 @@ export default function SimulatorPage() {
         </div>
       </header>
 
-      {stub && (
-        <p className="glass rounded-xl px-4 py-2.5 text-sm text-muted">
-          Baseline model: the scenarios depend on the draft slot and age only. The full simulator also matches playing
-          style and adjusts for each player's forecast, so results will differ from player to player.
-        </p>
-      )}
-
-      {mode === 'player' ? <PlayerMode id={playerId} onPick={(id) => set({ player: String(id) })} /> : <ProspectMode />}
+      {mode === 'player' ? <PlayerMode id={playerId} onPick={(id) => set({ player: String(id) })} /> : <PickMode />}
     </div>
   )
 }
 
-// ---------------------------------------------------------------- a real player
+// ---------------------------------------------------------------- a current player
 
 function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }) {
   const profile = useQuery({ queryKey: ['player', id], queryFn: () => api.player(id) })
-  const sim = useQuery({ queryKey: ['simulate', id], queryFn: () => api.simulatePlayer(id), retry: false })
+  const fc = useQuery({ queryKey: ['forecast', id], queryFn: () => api.forecast(id), retry: false })
   const p = profile.data
-  const simData = sim.data
+  const f = fc.data
   // The heavy blocks mount one per frame (see useStaged): all at once they blocked the page ~120 ms.
-  const stage = useStaged(3, simData)
-  const draftYear = p?.draft_year ?? null
-
-  // Year k after the draft is the season that starts in draft_year + k - 1.
-  const seasons = simData && draftYear ? simData.years.map((y) => draftYear + y.year - 1) : undefined
-  const bySeason = new Map(p?.career.map((c) => [c.season, c]) ?? [])
-  const actualBpm = seasons?.map((s) => bySeason.get(s)?.bpm ?? null)
-  const actualPay = seasons?.map((s) => bySeason.get(s)?.salary ?? null)
-  const labels = seasons?.map((s) => seasonStr(s))
-  const ahead = seasons?.filter((s) => s >= LIVE_SEASON).length ?? 0
+  const stage = useStaged(3, f)
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
       <section className="panel space-y-5 self-start p-6">
-        <PlayerPicker onPick={(h) => onPick(h.player_id)} placeholder="Simulate another player" />
+        <PlayerPicker onPick={(h) => onPick(h.player_id)} placeholder="Forecast another player" />
         {profile.isLoading && <Loading rows={2} height="h-16" />}
         {p && <PlayerCard p={p} />}
-        {simData && <Summary r={simData} />}
-        {p && !p.draft_pick && <p className="text-sm text-muted">He was not drafted, so there is no draft slot to simulate from.</p>}
+        {f && <NowCard f={f} />}
       </section>
 
       <div className="min-w-0 space-y-5">
-        {sim.isLoading && <Loading rows={1} height="h-80" />}
-        {sim.isError && (
-          <Section title="No simulation" note="This player has no draft slot in the data, or no similar draftees.">
-            <p className="text-sm text-muted">Pick a player drafted since 2000, or simulate a prospect.</p>
+        {fc.isLoading && <Loading rows={1} height="h-80" />}
+        {fc.isError && (
+          <Section title="No forecast" note="This player has no recent seasons in the data.">
+            <p className="text-sm text-muted">Pick a player who has played in the last two seasons.</p>
           </Section>
         )}
-        {simData && (
+        {f && f.years.length === 0 && (
+          <Section title="No forecast past age 40" note={`He is ${age(f.age_now)}.`}>
+            <p className="text-sm text-muted">
+              Very few players stay in the league past {MAX_AGE}, so there are not enough comparable careers to forecast from.
+            </p>
+          </Section>
+        )}
+        {f && f.years.length > 0 && (
           <>
             <Section
-              title="Box plus-minus by season"
-              note={
-                ahead > 0
-                  ? `Seasons from ${seasonStr(LIVE_SEASON)} on are still ahead: the band shows what is likely. The round dots are his real seasons so far.`
-                  : 'All five seasons are played: the round dots show how his real career compares with the projection.'
-              }
-              action={<Legend actual={actualBpm?.some((v) => v != null) ?? false} />}
+              title="Box plus-minus, next five seasons"
+              note="The dot is his level now. The line is the typical path, the band runs from a bad case (10th percentile) to a best case (90th), if he keeps a regular role."
+              action={<Legend />}
             >
-              {stage >= 1 ? <SimFanChart years={simData.years} labels={labels} actual={actualBpm} /> : <div className="h-[280px]" />}
+              {stage >= 1 ? (
+                <ForecastFanChart now={f.current.bpm} nowLabel="Now" years={f.years} />
+              ) : (
+                <div className="h-[280px]" />
+              )}
             </Section>
-            <Section title="Salary path" note="Fair salary for the typical outcome, at today's cap. The round dots are his real salary.">
-              {stage >= 2 ? <SimSalaryChart years={simData.years} labels={labels} actual={actualPay} /> : <div className="h-[220px]" />}
-            </Section>
+            {stage >= 2 && <StillPlaying f={f} />}
             {stage >= 3 && (
               <>
-                <YearTable r={simData} labels={labels} />
-                <Analogs r={simData} />
+                <YearTable f={f} />
+                <Analogs f={f} />
               </>
             )}
+            {f.flags.filter((x) => FLAG_NOTES[x]).map((x) => (
+              <p key={x} className="text-xs text-muted">{FLAG_NOTES[x]}</p>
+            ))}
           </>
         )}
       </div>
@@ -145,68 +142,93 @@ function PlayerCard({ p }: { p: PlayerProfile }) {
           <TeamLogo teamId={c.team_id} team={c.team} size={15} />
           {c.team}, age {age(c.age)}
         </div>
-        <div className="text-sm text-muted">
-          {p.draft_pick ? `Drafted ${p.draft_year}, pick ${p.draft_pick}` : p.draft_year ? `Undrafted, ${p.draft_year}` : 'Draft unknown'}
-        </div>
       </div>
     </div>
   )
 }
 
-function Legend({ actual }: { actual: boolean }) {
-  return (
-    <div className="flex flex-wrap gap-4 text-xs text-muted">
-      <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[var(--color-up)]" />typical</span>
-      <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-[var(--color-up)]/25" />10th to 90th percentile</span>
-      {actual && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-ink" />his real seasons</span>}
-    </div>
-  )
-}
-
-function Summary({ r }: { r: SimulateResult }) {
-  const take = r.verdict === 'TAKE'
+function NowCard({ f }: { f: ForecastResult }) {
+  const stats = ROLE_STATS[f.role]
   return (
     <div className="space-y-4 border-t border-fg/10 pt-5">
-      <div className="flex items-center gap-3">
-        <span className={`scoreboard text-5xl ${take ? 'text-good' : 'text-bad'}`}>{take ? 'Take' : 'Pass'}</span>
-        <Verdict ok={take}>{take ? 'Worth the pick' : 'Too risky'}</Verdict>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {f.current.archetype && <span className="glass rounded-chip px-3 py-1">{f.current.archetype}</span>}
+        <span className="glass rounded-chip px-3 py-1 text-muted">{f.role === 'defensive' ? 'Defensive role' : 'Offensive role'}</span>
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <Stat size="md" value={num(r.value_per_dollar, 2)} label="value per dollar (1 = paid for his play)" tone="accent" />
-        <Stat size="md" value={pct(r.share_below_repl_y3)} label="of similar draftees below replacement in year 3" />
+        <Stat size="md" value={signed(f.current.bpm)} label="box plus-minus now" tone="accent" />
+        <Stat size="md" value={num(f.current.mpg, 1)} label="minutes per game now" />
+        {stats.map((s) => (
+          <Stat key={s.key} size="md" value={s.signed ? signed(f.current[s.key]) : num(f.current[s.key], s.digits)} label={`${s.label} now`} />
+        ))}
       </div>
-      <p className="text-xs text-muted">
-        Take = typical value per dollar of at least 1 and fewer than 30% of similar draftees below replacement level in
-        year 3.
-      </p>
+      <div className="border-t border-fg/10 pt-4">
+        <Stat size="md" value={money(f.current.salary_usd)} label="fair salary now, at today's cap" />
+        <p className="mt-2 text-xs text-muted">The salary model prices one season, so the forecast holds this level flat.</p>
+      </div>
     </div>
   )
 }
 
-function YearTable({ r, labels }: { r: SimulateResult; labels?: string[] }) {
+function Legend() {
   return (
-    <Section title="Year by year" note="Typical outcome with the bad and best case of box plus-minus.">
+    <div className="flex flex-wrap gap-4 text-xs text-muted">
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-ink" />now</span>
+      <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[var(--color-up)]" />typical</span>
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-[var(--color-up)]/25" />10th to 90th percentile</span>
+    </div>
+  )
+}
+
+/** Chance to still play in the NBA each season: one bar per season, the share written at its end. */
+function StillPlaying({ f }: { f: ForecastResult }) {
+  return (
+    <Section title="Chance to still play in the NBA" note="Share of comparable players who were still in the league that many seasons later.">
+      <ul className="space-y-2">
+        {f.years.map((y) => (
+          <li key={y.year} className="grid grid-cols-[88px_minmax(0,1fr)_48px] items-center gap-3 text-sm">
+            <span className="text-muted tabular-nums">{seasonStr(y.season)} <span className="text-xs">({num(y.age, 0)})</span></span>
+            <span className="h-2.5 overflow-hidden rounded-full bg-fg/8">
+              <span className="block h-full rounded-full bg-[var(--color-up)]" style={{ width: `${Math.round(y.p_in_league * 100)}%` }} />
+            </span>
+            <span className="text-right font-semibold tabular-nums">{pct(y.p_in_league)}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
+const range = (t: Triple, digits = 1, sign = false) => {
+  const fmt = (v: number) => (sign ? signed(v, digits) : num(v, digits))
+  return { mid: fmt(t[1]), span: `${fmt(t[0])} to ${fmt(t[2])}` }
+}
+
+function YearTable({ f }: { f: ForecastResult }) {
+  const stats = ROLE_STATS[f.role]
+  return (
+    <Section title="Season by season" note="Typical value, with the bad to best case under it. Stats assume a regular role (250+ minutes).">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
+        <table className="w-full min-w-[620px] text-sm">
           <thead>
             <tr className="text-xs text-muted">
               <th className="pb-2 text-left font-normal">Season</th>
-              <th className="pb-2 text-right font-normal">BPM, bad case</th>
-              <th className="pb-2 text-right font-normal">BPM, typical</th>
-              <th className="pb-2 text-right font-normal">BPM, best case</th>
-              <th className="pb-2 text-right font-normal">Minutes</th>
-              <th className="pb-2 text-right font-normal">Fair salary</th>
+              <th className="pb-2 text-right font-normal">Age</th>
+              <th className="pb-2 text-right font-normal">Still plays</th>
+              <th className="pb-2 text-right font-normal">BPM</th>
+              <th className="pb-2 text-right font-normal">MIN</th>
+              {stats.map((s) => <th key={s.key} className="pb-2 text-right font-normal">{s.short}</th>)}
             </tr>
           </thead>
           <tbody>
-            {r.years.map((y, i) => (
-              <tr key={y.year} className="border-t border-fg/8">
-                <td className="py-2">{labels?.[i] ?? `Year ${y.year}`}</td>
-                <td className="py-2 text-right tabular-nums text-ink/75">{signed(y.bpm_p10)}</td>
-                <td className="py-2 text-right font-semibold tabular-nums">{signed(y.bpm_p50)}</td>
-                <td className="py-2 text-right tabular-nums text-ink/75">{signed(y.bpm_p90)}</td>
-                <td className="py-2 text-right tabular-nums">{num(y.min_p50, 0)}</td>
-                <td className="py-2 text-right tabular-nums">{money(y.fair_usd)}</td>
+            {f.years.map((y) => (
+              <tr key={y.year} className="border-t border-fg/8 align-top">
+                <td className="py-2">{seasonStr(y.season)}</td>
+                <td className="py-2 text-right tabular-nums">{num(y.age, 0)}</td>
+                <td className="py-2 text-right tabular-nums">{pct(y.p_in_league)}</td>
+                <Cell t={y.bpm} sign />
+                <Cell t={y.mpg} />
+                {stats.map((s) => <Cell key={s.key} t={y[s.key]} digits={s.digits} sign={s.signed} />)}
               </tr>
             ))}
           </tbody>
@@ -216,13 +238,23 @@ function YearTable({ r, labels }: { r: SimulateResult; labels?: string[] }) {
   )
 }
 
-function Analogs({ r }: { r: SimulateResult }) {
+function Cell({ t, digits = 1, sign = false }: { t: Triple; digits?: number; sign?: boolean }) {
+  const r = range(t, digits, sign)
   return (
-    <Section title="Similar draftees" note={`The ${r.analogs.length} players the scenarios are built from.`}>
+    <td className="py-2 text-right tabular-nums">
+      <div className="font-semibold">{r.mid}</div>
+      <div className="text-[11px] text-muted">{r.span}</div>
+    </td>
+  )
+}
+
+function Analogs({ f }: { f: ForecastResult }) {
+  return (
+    <Section title="Comparable careers" note={`The ${f.analogs.length} players who looked most like him at the same age; the season is the one they were matched on.`}>
       <ul className="flex flex-wrap gap-2">
-        {r.analogs.map((a) => (
-          <li key={a.bref_id} className="glass rounded-chip px-3 py-1 text-sm">
-            {a.name ?? a.bref_id} <span className="text-muted tabular-nums">{a.draft_year}</span>
+        {f.analogs.map((a) => (
+          <li key={`${a.bref_id}-${a.season}`} className="glass rounded-chip px-3 py-1 text-sm">
+            {a.name ?? a.bref_id} <span className="text-muted tabular-nums">{seasonStr(a.season)}</span>
           </li>
         ))}
       </ul>
@@ -246,7 +278,7 @@ function useStaged(total: number, key: unknown): number {
   return n
 }
 
-// ---------------------------------------------------------------- a made-up prospect
+// ---------------------------------------------------------------- a draft pick
 
 function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value)
@@ -257,42 +289,64 @@ function useDebounced<T>(value: T, ms = 250): T {
   return v
 }
 
-function ProspectMode() {
-  const [pick, setPick] = useState(5)
-  const [ageAt, setAgeAt] = useState(19.5)
+function PickMode() {
+  const [pick, setPick] = useState(20)
   const dPick = useDebounced(pick)
-  const dAge = useDebounced(ageAt)
-  const q = useQuery({
-    queryKey: ['simulate', 'profile', dPick, dAge],
-    queryFn: () => api.simulate(dPick, dAge),
-    placeholderData: keepPreviousData,
-  })
+  const q = useQuery({ queryKey: ['pick', dPick], queryFn: () => api.pick(dPick), placeholderData: keepPreviousData })
   const d = q.data
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-      <section className="panel space-y-8 self-start p-6">
+      <section className="panel space-y-6 self-start p-6">
         <Slider label="Draft pick" value={pick} min={1} max={60} step={1} onChange={setPick}
           display={<span className="scoreboard text-8xl text-ball">#{pick}</span>}
           hint={pick <= 14 ? 'Lottery' : pick <= 30 ? 'First round' : 'Second round'} />
-        <Slider label="Age at the draft" value={ageAt} min={18} max={25} step={0.5} onChange={setAgeAt}
-          display={<span className="scoreboard text-6xl">{ageAt.toFixed(1)}</span>} hint="years" />
-        {d && <Summary r={d} />}
+        <p className="text-xs text-muted">
+          There is no take-or-pass verdict: a team uses its pick anyway. This shows what picks around it usually turn into, to
+          set expectations.
+        </p>
       </section>
-      <div className="min-w-0 space-y-5">
-        <Section title="Box plus-minus, five seasons" note="The line is the typical career; the band runs from a bad case (10th percentile) to a best case (90th)." action={<Legend actual={false} />}>
-          {q.isLoading && <Loading rows={1} height="h-72" />}
-          {q.isError && <ErrorNote error={q.error} />}
-          {d && <div className={q.isFetching ? 'opacity-60' : ''}><SimFanChart years={d.years} /></div>}
-        </Section>
-        {d && (
-          <Section title="Salary path" note="Fair salary for the typical outcome, at today's cap.">
-            <SimSalaryChart years={d.years} />
-          </Section>
-        )}
-        {d && <Analogs r={d} />}
+      <div className={`min-w-0 space-y-5 ${q.isFetching ? 'opacity-60' : ''}`}>
+        {q.isLoading && <Loading rows={2} height="h-40" />}
+        {q.isError && <ErrorNote error={q.error} />}
+        {d && <PickResultView d={d} />}
       </div>
     </div>
+  )
+}
+
+function PickResultView({ d }: { d: PickResult }) {
+  const [lo, mid, hi] = d.bpm_y3
+  const sal = d.salary_share_y4_5
+  return (
+    <>
+      <Section
+        title="By the third season"
+        note={`${d.n_peers} players drafted within 5 picks of #${d.pick}, drafts ${d.cohorts[0]} to ${d.cohorts[1]}${d.n_never_played ? `, ${d.n_never_played} of them never played an NBA game` : ''}.`}
+      >
+        <div className="grid grid-cols-3 gap-4">
+          <Stat value={pct(d.p_in_league_y3)} label="still in the NBA" tone="accent" />
+          <Stat value={pct(d.p_rotation)} label="rotation players (41+ games, 15+ minutes)" />
+          <Stat value={pct(d.p_starter)} label="starters (started half their games)" />
+        </div>
+      </Section>
+      <Section title="Box plus-minus in year 3" note="Under 250 minutes or out of the league counts as replacement level (-2).">
+        <div className="grid grid-cols-3 gap-4">
+          <Stat size="md" value={signed(lo)} label="bad case (10th percentile)" />
+          <Stat size="md" value={signed(mid)} label="typical (median)" tone="accent" />
+          <Stat size="md" value={signed(hi)} label="best case (90th percentile)" />
+        </div>
+      </Section>
+      {sal && (
+        <Section title="Salary in years 4 and 5" note="The contract after the rookie deal, at today's cap. Out of the league counts as no salary.">
+          <div className="grid grid-cols-3 gap-4">
+            {(['bad case', 'typical', 'best case'] as const).map((label, i) => (
+              <Stat key={label} size="md" value={money(d.salary_usd_y4_5?.[i] ?? null)} label={`${label}, ${pct(sal[i], 1)} of the cap`} tone={i === 1 ? 'accent' : undefined} />
+            ))}
+          </div>
+        </Section>
+      )}
+    </>
   )
 }
 

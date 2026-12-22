@@ -18,11 +18,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { Card, SimYear } from '../../api/types'
+import type { Card, ForecastYear } from '../../api/types'
 import { ChartTooltip } from '../../components/ui'
 import { SERIES, axis } from '../../lib/chartTheme'
 import { useTheme } from '../../lib/theme'
-import { age, money, num, pct, signed } from '../../lib/format'
+import { age, money, num, pct, seasonStr, signed } from '../../lib/format'
 
 const REPLACEMENT_BPM = -2
 
@@ -173,21 +173,18 @@ export function CareerSalaryChart({ career }: { career: Card[] }) {
   )
 }
 
-/** Draft scenarios: median BPM by year with the 10th-90th percentile band of similar draftees.
- *  `labels` replaces "Year n" (e.g. with seasons); `actual` adds the player's real BPM as dots in the text colour. */
-export function SimFanChart({ years, height = 280, labels, actual }: {
-  years: SimYear[]
+/** Career forecast: BPM now (a dot) and the next five seasons, the typical line with the 10th-90th band.
+ *  The band is "if he keeps a regular role"; the chance to still play is in the tooltip and the table. */
+export function ForecastFanChart({ now, nowLabel, years, height = 280 }: {
+  now: number
+  nowLabel: string
+  years: ForecastYear[]
   height?: number
-  labels?: string[]
-  actual?: (number | null)[]
 }) {
-  const data = years.map((y, i) => ({
-    ...y,
-    band: [y.bpm_p10, y.bpm_p90],
-    label: labels?.[i] ?? `Year ${y.year}`,
-    actual: actual?.[i] ?? null,
-  }))
-  const hasActual = data.some((d) => d.actual != null)
+  const data = [
+    { label: nowLabel, now, mid: now, band: [now, now] as [number, number], age: null as number | null, p: null as number | null, lo: null as number | null, hi: null as number | null },
+    ...years.map((y) => ({ label: seasonStr(y.season), now: null, mid: y.bpm[1], band: [y.bpm[0], y.bpm[2]] as [number, number], age: y.age, p: y.p_in_league, lo: y.bpm[0], hi: y.bpm[2] })),
+  ]
   const ids = useIds('band')
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -203,20 +200,23 @@ export function SimFanChart({ years, height = 280, labels, actual }: {
           cursor={lineCursor}
           content={
             <ChartTooltip
-              rows={(p) => [
-                ...(p.actual != null ? [{ name: 'His real BPM', value: signed(p.actual as number), color: 'var(--color-ink)' }] : []),
-                { name: 'Best case (90th pct)', value: signed(p.bpm_p90 as number) },
-                { name: 'Typical (median)', value: signed(p.bpm_p50 as number), color: SERIES[0] },
-                { name: 'Bad case (10th pct)', value: signed(p.bpm_p10 as number) },
-                { name: 'Minutes (median)', value: num(p.min_p50 as number, 0) },
-                { name: 'Fair salary', value: money(p.fair_usd as number) },
-              ]}
+              rows={(p) =>
+                p.now != null
+                  ? [{ name: 'His BPM now', value: signed(p.now as number), color: 'var(--color-ink)' }]
+                  : [
+                      { name: 'Age', value: num(p.age as number, 0) },
+                      { name: 'Chance to still play', value: pct(p.p as number) },
+                      { name: 'Best case (90th pct)', value: signed(p.hi as number) },
+                      { name: 'Typical (median)', value: signed(p.mid as number), color: SERIES[0] },
+                      { name: 'Bad case (10th pct)', value: signed(p.lo as number) },
+                    ]
+              }
             />
           }
         />
         <Area dataKey="band" type="monotone" stroke={SERIES[0]} strokeOpacity={0.25} strokeWidth={1} fill={`url(#${ids.band})`} isAnimationActive={false} />
         <Line
-          dataKey="bpm_p50"
+          dataKey="mid"
           type="monotone"
           className="glow-a"
           stroke={SERIES[0]}
@@ -226,46 +226,7 @@ export function SimFanChart({ years, height = 280, labels, actual }: {
           label={lastValue(data.length, (v) => signed(v))}
           isAnimationActive={false}
         />
-        {hasActual && (
-          <Line dataKey="actual" stroke="var(--color-ink)" strokeWidth={1.5} strokeDasharray="2 4" connectNulls={false} dot={{ r: 5, fill: 'var(--color-ink)', stroke: 'var(--color-arena)', strokeWidth: 2 }} isAnimationActive={false} />
-        )}
-      </ComposedChart>
-    </ResponsiveContainer>
-  )
-}
-
-/** Projected fair salary per year (bars) with the player's real salary where it exists (dots). */
-export function SimSalaryChart({ years, labels, actual, height = 220 }: {
-  years: SimYear[]
-  labels?: string[]
-  actual?: (number | null)[]
-  height?: number
-}) {
-  const data = years.map((y, i) => ({ ...y, label: labels?.[i] ?? `Year ${y.year}`, actual: actual?.[i] ?? null }))
-  const ticks = niceTicks(Math.max(...data.map((d) => Math.max(d.fair_usd ?? 0, d.actual ?? 0))))
-  const ids = useIds('bar', 'last', 'hot')
-  const light = useTheme() === 'light'
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={data} margin={{ top: 10, right: 20, bottom: 0, left: -6 }}>
-        <BarFades ids={ids} />
-        {grid}
-        <XAxis dataKey="label" {...axis} />
-        <YAxis {...axis} axisLine={false} ticks={ticks} domain={[0, ticks[ticks.length - 1]]} tickFormatter={(v: number) => `$${Math.round(v / 1e6)}M`} />
-        <Tooltip
-          cursor={barCursor}
-          content={
-            <ChartTooltip
-              rows={(p) => [
-                { name: 'Fair salary (typical)', value: money(p.fair_usd as number), color: 'var(--color-maple)' },
-                { name: 'Share of the cap', value: pct(p.salary_share_p50 as number, 1) },
-                ...(p.actual != null ? [{ name: 'His real salary', value: money(p.actual as number), color: 'var(--color-ink)' }] : []),
-              ]}
-            />
-          }
-        />
-        <Bar dataKey="fair_usd" fill={`url(#${light ? ids.last : ids.bar})`} radius={[5, 5, 0, 0]} maxBarSize={40} activeBar={{ fill: `url(#${ids.hot})` }} isAnimationActive={false} />
-        <Line dataKey="actual" stroke="none" dot={{ r: 5, fill: 'var(--color-ink)', stroke: 'var(--color-arena)', strokeWidth: 2 }} isAnimationActive={false} />
+        <Line dataKey="now" stroke="none" dot={{ r: 5.5, fill: 'var(--color-ink)', stroke: 'var(--color-arena)', strokeWidth: 2 }} activeDot={false} isAnimationActive={false} />
       </ComposedChart>
     </ResponsiveContainer>
   )

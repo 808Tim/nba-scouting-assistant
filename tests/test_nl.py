@@ -133,6 +133,27 @@ def test_contract_of_a_given_season():
     assert any(f["label"] == "contract signed" and f["value"] == 2020 for f in r["facts"])
 
 
+def test_simulate_player_is_a_career_forecast():
+    r = Assistant(offline_client()).ask("Career scenarios for Rudy Gobert")
+    assert r["type"] == "answer" and r["intent"] == "simulate" and r["verified"]
+    labels = {f["label"] for f in r["facts"]}
+    assert "year 1 chance to still play in the NBA" in labels
+    assert "year 1 blocks per game, typical" in labels  # a defensive big: defensive stats, not points
+    assert "year 1 points per game, typical" not in labels
+
+
+def test_simulate_past_age_40():
+    r = Assistant(offline_client()).ask("Simulate LeBron James's next five years")
+    assert r["type"] == "answer" and r["verified"] and "age 40" in r["answer"]
+    assert not any(f["label"].startswith("year 1") for f in r["facts"])
+
+
+def test_simulate_pick_has_no_verdict():
+    r = Assistant(offline_client()).ask("What should we expect from the 20th pick?")
+    assert r["type"] == "answer" and r["verified"] and "verdict" not in {f["label"] for f in r["facts"]}
+    assert "chance to be a starter in year 3" in {f["label"] for f in r["facts"]}
+
+
 def test_session_context_kept():
     a = Assistant(offline_client())
     a.ask("best guards under 25", session_id="s")

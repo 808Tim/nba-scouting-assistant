@@ -65,6 +65,34 @@ def test_simulate_profile():
     assert len(r["years"]) == 5 and r["verdict"] in ("TAKE", "DON'T TAKE") and r["analogs"][0]["name"]
 
 
+def test_simulate_names_never_played_peers():
+    """Late picks include draftees who never played (ids 'nba_<person id>'): they still get a name."""
+    r = client.get("/simulate", params={"draft_pick": 50}).json()
+    never = [a for a in r["analogs"] if str(a["bref_id"]).startswith("nba_")]
+    assert never and all(a["name"] for a in never)
+
+
+def test_forecast(pid):
+    r = client.get(f"/forecast/{pid}").json()
+    assert r["name"] and r["role"] in ("offensive", "defensive")
+    assert [y["year"] for y in r["years"]] == [1, 2, 3, 4, 5]
+    assert all(0 <= y["p_in_league"] <= 1 and y["bpm"][0] <= y["bpm"][1] <= y["bpm"][2] for y in r["years"])
+    assert all(y["age"] <= 40 for y in r["years"])
+
+
+def test_forecast_stops_at_age_40():
+    p = data.players()
+    lebron = int(p.loc[p["name"] == "LeBron James", "player_id"].iloc[0])  # 42 in 2026-27
+    r = client.get(f"/forecast/{lebron}").json()
+    assert r["years"] == [] and "age_cap" in r["flags"]
+
+
+def test_pick():
+    r = client.get("/pick/20").json()
+    assert all(0 <= r[k] <= r["p_in_league_y3"] <= 1 for k in ("p_rotation", "p_starter")) and r["n_peers"] > 30
+    assert client.get("/pick/0").status_code == 422 and client.get("/pick/61").status_code == 422
+
+
 def test_contract(pid):
     r = client.get(f"/contract/{pid}").json()
     assert r["verdict"] in ("justified", "fair", "overpaid", "not enough data") and r["contracts"]

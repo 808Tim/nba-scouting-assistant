@@ -15,7 +15,7 @@ import time
 from collections import defaultdict, deque
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -110,6 +110,19 @@ def simulate_profile(draft_pick: int = Query(..., ge=1, le=60), age: float = Que
 def simulate_player(player_id: int) -> dict:
     """Career scenarios for a drafted player, from his draft slot and rookie season (P1)."""
     return store.simulate(player_id=player_id)
+
+
+@app.get("/forecast/{player_id}", tags=["models"])
+def forecast(player_id: int) -> dict:
+    """Next five seasons of a current player: chance to stay in the league, BPM, minutes, role stats,
+    fair salary held flat; nothing past age 40 (career forecast)."""
+    return store.forecast(player_id)
+
+
+@app.get("/pick/{pick}", tags=["models"])
+def pick(pick: int = Path(..., ge=1, le=60)) -> dict:
+    """What players drafted within 5 picks of `pick` did by year 3: in the league, rotation, starter, BPM, salary."""
+    return store.pick(pick)
 
 
 @app.get("/contract/{player_id}", tags=["models"])

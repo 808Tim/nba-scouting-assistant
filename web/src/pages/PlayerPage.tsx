@@ -7,9 +7,10 @@ import PlayerAvatar from '../components/PlayerAvatar'
 import TeamLogo from '../components/TeamLogo'
 import { ErrorNote, Loading, Section, Stat, Verdict } from '../components/ui'
 import DriverBars from '../features/ask/DriverBars'
-import { CareerBpmChart, CareerSalaryChart, SimFanChart } from '../features/charts/Charts'
+import { CareerBpmChart, CareerSalaryChart, ForecastFanChart } from '../features/charts/Charts'
 import { teamColor } from '../lib/teams'
 import { age, money, num, pct, seasonStr, signed, signedMoney } from '../lib/format'
+import { ROLE_STATS } from '../lib/roles'
 
 export default function PlayerPage() {
   const id = Number(useParams().id)
@@ -39,7 +40,7 @@ export default function PlayerPage() {
         <Section title="Salary history" note="Salary by season in US dollars." className="lg:col-span-2">
           <CareerSalaryChart career={p.career} />
         </Section>
-        {p.draft_pick ? <DraftPanel id={id} pick={p.draft_pick} year={p.draft_year} /> : <UndraftedPanel />}
+        <ForecastPanel id={id} />
       </div>
     </div>
   )
@@ -277,33 +278,30 @@ function ContractPanel({ id }: { id: number }) {
   )
 }
 
-function DraftPanel({ id, pick, year }: { id: number; pick: number; year: number | null }) {
-  const q = useQuery({ queryKey: ['simulate', id], queryFn: () => api.simulatePlayer(id), retry: false })
+function ForecastPanel({ id }: { id: number }) {
+  const q = useQuery({ queryKey: ['forecast', id], queryFn: () => api.forecast(id), retry: false })
+  const f = q.data
+  const y3 = f?.years[2]
   return (
     <Section
-      title="Draft scenario"
-      note={`What players picked around #${pick}${year ? ` (he went in ${year})` : ''} usually became.`}
+      title="Next five seasons"
+      note="From players who looked like him at the same age."
       action={<Link to={`/simulator?player=${id}`} className="text-sm text-ball hover:underline">Open in simulator</Link>}
     >
       {q.isLoading && <Loading />}
-      {q.isError && <p className="text-sm text-muted">Not enough similar draftees to simulate.</p>}
-      {q.data && (
+      {q.isError && <p className="text-sm text-muted">No recent seasons to forecast from.</p>}
+      {f && f.years.length === 0 && <p className="text-sm text-muted">No forecast past age 40: too few players last that long.</p>}
+      {f && f.years.length > 0 && (
         <>
-          <Verdict ok={q.data.verdict === 'TAKE'}>{q.data.verdict === 'TAKE' ? 'Worth the pick' : 'Risky pick'}</Verdict>
-          <SimFanChart years={q.data.years} height={200} />
-          <p className="mt-2 text-xs text-muted">
-            Line: typical BPM. Band: 10th to 90th percentile of {q.data.analogs.length} similar draftees.
-          </p>
+          <ForecastFanChart now={f.current.bpm} nowLabel="Now" years={f.years} height={200} />
+          {y3 && (
+            <p className="mt-2 text-xs text-muted">
+              In {seasonStr(y3.season)}: {pct(y3.p_in_league)} chance he still plays; typical BPM {signed(y3.bpm[1])}
+              {ROLE_STATS[f.role].map((s) => `, ${s.short} ${s.signed ? signed(y3[s.key][1]) : num(y3[s.key][1], s.digits)}`).join('')}.
+            </p>
+          )}
         </>
       )}
-    </Section>
-  )
-}
-
-function UndraftedPanel() {
-  return (
-    <Section title="Draft scenario" note="He was not drafted, so there is no draft slot to compare with.">
-      <Link to="/simulator?mode=prospect" className="text-sm text-ball hover:underline">Simulate a draft prospect instead</Link>
     </Section>
   )
 }

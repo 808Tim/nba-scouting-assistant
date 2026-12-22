@@ -32,7 +32,8 @@ Intents:
 - similar: players with a similar playing style to one player ("like X", "replacement for X", "cheaper version of X").
 - potential: how good a player will be in two seasons, will he become a starter.
 - salary: what a player should be paid, is he overpaid/underpaid now.
-- simulate: a draft prospect or rookie: career scenarios, should we draft/take him; needs player or draft_pick.
+- simulate: a player's next five seasons (career forecast: will he still play, his stats, his salary), or what to
+  expect from a draft pick ("is the 20th pick worth it", "should we take a 19-year-old at 3"); needs player or draft_pick.
 - contract: did a player justify his contract (past/current deal).
 - explain: why the model predicts something for a player (model: potential or salary).
 Rules: position is G, F or C (guard, forward, center; "big" = C, "wing" = F). Salaries in millions of USD

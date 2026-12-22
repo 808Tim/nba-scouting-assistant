@@ -1,10 +1,11 @@
 // The structured part under an answer: the players it is about, as rows you can click,
 // or the one or two numbers the question was really asking for.
 import { Link } from 'react-router-dom'
-import type { AskAnswer, Card, Driver, SearchRow, SimYear } from '../../api/types'
+import type { AskAnswer, Card, Driver, ForecastResult, PickResult, SearchRow } from '../../api/types'
 import PlayerAvatar from '../../components/PlayerAvatar'
 import TeamLogo from '../../components/TeamLogo'
-import { age, money, num, pct, signed, signedMoney } from '../../lib/format'
+import { age, money, num, pct, seasonStr, signed, signedMoney } from '../../lib/format'
+import { ROLE_STATS } from '../../lib/roles'
 import DriverBars from './DriverBars'
 
 type Tables = AskAnswer['tables']
@@ -20,7 +21,8 @@ export default function AnswerExtras({ answer }: { answer: AskAnswer }) {
       {t.similar && <SimilarRows rows={t.similar as unknown as (Card & { sim: number })[]} />}
       {t.potential && <PotentialStats row={t.potential[0] as unknown as { bpm_t2: number; p_starter: number; player: Card }} />}
       {t.salary && <SalaryStats row={t.salary[0] as unknown as { usd: number; actual: number | null; gap: number | null; share: number }} />}
-      {t.years && <SimYears years={t.years as unknown as SimYear[]} />}
+      {t.forecast && <ForecastYears f={t.forecast[0] as unknown as ForecastResult} />}
+      {t.pick && <PickStats d={t.pick[0] as unknown as PickResult} />}
       {drivers && drivers.length > 0 && <DriverBars drivers={drivers} unit={unit} />}
     </>
   )
@@ -142,18 +144,33 @@ function SalaryBar({ label, value, max, color }: { label: string; value: number;
   )
 }
 
-function SimYears({ years }: { years: SimYear[] }) {
+function ForecastYears({ f }: { f: ForecastResult }) {
+  if (f.years.length === 0) return null
+  const stats = ROLE_STATS[f.role]
   return (
     <div className="mt-5 grid grid-cols-5 gap-2 text-center">
-      {years.map((y) => (
+      {f.years.map((y) => (
         <div key={y.year} className="rounded-xl border border-glass-edge/70 px-2 py-3">
-          <div className="text-xs text-muted">Year {y.year}</div>
-          <div className="scoreboard mt-1 text-3xl">{signed(y.bpm_p50)}</div>
-          <div className="mt-1 text-[11px] text-muted tabular-nums">
-            {signed(y.bpm_p10)} to {signed(y.bpm_p90)}
+          <div className="text-xs text-muted">{seasonStr(y.season)}</div>
+          <div className="scoreboard mt-1 text-3xl">{signed(y.bpm[1])}</div>
+          <div className="text-[11px] text-muted">BPM</div>
+          <div className="mt-1.5 text-[11px] tabular-nums">{pct(y.p_in_league)} still plays</div>
+          <div className="mt-0.5 text-[11px] text-muted tabular-nums">
+            {stats.slice(0, 2).map((s) => `${s.short} ${s.signed ? signed(y[s.key][1]) : num(y[s.key][1], s.digits)}`).join(' · ')}
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+function PickStats({ d }: { d: PickResult }) {
+  return (
+    <div className="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-4">
+      <Stat value={pct(d.p_in_league_y3)} label="still in the NBA in year 3" />
+      <Stat value={pct(d.p_rotation)} label="rotation players" />
+      <Stat value={pct(d.p_starter)} label="starters" />
+      <Stat value={signed(d.bpm_y3[1])} label="typical BPM in year 3" />
     </div>
   )
 }

@@ -20,7 +20,8 @@ _WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "sev
 
 INTENT_RULES = [  # first match wins, order matters
     ("explain", r"\bwhy\b|\bexplain|\breason|\bdrivers?\b|what (?:drives|makes)"),
-    ("simulate", r"\bdraft|\bprospect|\brookie|\bsimulat|\bpick\b|\bshould (?:we|i) (?:take|pick|draft)"),
+    ("simulate", r"\bdraft|\bprospect|\brookie|\bsimulat|\bpick\b|\bshould (?:we|i) (?:take|pick|draft)"
+                 r"|\bcareer\b|\bforecast|\bscenarios?\b|next (?:five|5|three|3|few) (?:years|seasons)|in (?:five|5) years"),
     ("contract", r"\bcontract|\bjustif|\bdeal\b|\bworth (?:the|his) (?:money|deal)|\bextension"),
     ("similar", r"\bsimilar|\blike\b|\bcomparable|\bcomps?\b|\breplacement for|\balternatives? to"),
     ("salary", r"\bfair (?:salary|pay|price)|\bworth\b|\boverpaid|\bunderpaid|\bdeserve|\bhow much should|\bsalary of\b|\bpaid\b"),

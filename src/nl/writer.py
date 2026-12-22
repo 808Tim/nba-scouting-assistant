@@ -94,16 +94,32 @@ def template_answer(facts: Facts) -> str:
         n = facts.players[0]
         lines.append(f"{n}: fair salary {g(n + '.fair_usd')} ({g(n + '.fair_share')} of the cap) vs actual "
                      f"{g(n + '.actual_usd')}; difference {g(n + '.gap_usd')}, so he is {g(n + '.pay_verdict')}.")
+    elif intent == "simulate" and "draft_pick" in by:
+        lines.append(f"Players drafted near pick {g('draft_pick')} ({g('n_peers')} picks, drafts {g('first_draft')} "
+                     f"to {g('last_draft')}), in year 3: {g('p_in_league_y3')} still in the NBA, {g('p_rotation')} "
+                     f"rotation players, {g('p_starter')} starters.")
+        lines.append(f"Year 3 BPM: {g('bpm_y3_p50')} typical, {g('bpm_y3_p10')} (bad) to {g('bpm_y3_p90')} (best).")
+        if "salary_y4_5_p50" in by:
+            lines.append(f"Typical salary in years 4-5: {g('salary_y4_5_p50')} (best case {g('salary_y4_5_p90')}).")
     elif intent == "simulate":
-        lines.append(f"Verdict: {g('verdict')}. Based on {g('n_analogs')} similar draftees.")
-        lines.append("Typical BPM by year: " + ", ".join(g(f"year{y}.bpm_p50") for y in range(1, 6)) + ".")
-        lines.append(f"Year 3 range: {g('year3.bpm_p10')} (bad) to {g('year3.bpm_p90')} (best); "
-                     f"{g('share_below_repl_y3')} of analogs were below replacement in year 3.")
-        lines.append(f"Typical value per dollar: {g('value_per_dollar')}.")
+        n = facts.players[0]
+        role_keys = [k.rsplit(".", 1)[1] for k in by if k.startswith("y1.")
+                     and k.rsplit(".", 1)[1] not in ("season", "age", "p_in_league", "bpm_p10", "bpm_p50", "bpm_p90", "mpg")]
+        lines.append(f"{n}, age {g(n + '.age')}, {g(n + '.archetype')} ({g(n + '.role')} role): BPM now {g(n + '.now.bpm')}, "
+                     f"fair salary now {g(n + '.fair_usd')}.")
+        for y in range(1, 6):
+            k = f"y{y}"
+            if k + ".season" not in by:
+                break
+            stats = ", ".join(f"{key} {g(f'{k}.{key}')}" for key in role_keys)
+            lines.append(f"{g(k + '.season')} (age {g(k + '.age')}): {g(k + '.p_in_league')} chance to play, "
+                         f"BPM {g(k + '.bpm_p50')} ({g(k + '.bpm_p10')} to {g(k + '.bpm_p90')}), "
+                         f"{g(k + '.mpg')} minutes, {stats}.")
     elif intent == "contract":
         n = facts.players[0]
         lines.append(f"{n}, {g(n + '.contract_type')} contract signed in {g(n + '.sign_season')}: value / pay ratio "
                      f"{g(n + '.ratio')}, verdict: {g(n + '.verdict')}.")
+    lines += [f"Note: {f.display}." for f in facts.rows if f.key.startswith("note.")]
     for player, ds in facts.drivers.items():
         lines.append(f"Main factors for {player}: " + ", ".join(
             f"{x['group']} ({'up' if x['phi'] > 0 else 'down'})" for x in ds) + ".")

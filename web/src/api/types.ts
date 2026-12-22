@@ -115,22 +115,62 @@ export interface SalaryResult {
   drivers: Driver[]
 }
 
-export interface SimYear {
+/** Low, typical and high value: 10th, 50th and 90th percentile. */
+export type Triple = [number, number, number]
+
+export type Role = 'offensive' | 'defensive'
+
+/** Role stats a forecast reports (per game, except the BPM ones). */
+export type RoleStat = 'pts' | 'reb' | 'ast' | 'dbpm' | 'blk' | 'stl'
+
+export interface ForecastYear {
   year: number
-  bpm_p10: number
-  bpm_p50: number
-  bpm_p90: number
-  min_p50: number
-  salary_share_p50: number | null
-  fair_usd: number | null
+  season: number
+  age: number
+  p_in_league: number
+  n_survivors: number
+  bpm: Triple // if he keeps a regular role (250+ minutes)
+  bpm_rule: Triple // out of the league or under 250 minutes counts as -2
+  mpg: Triple
+  pts: Triple
+  reb: Triple
+  ast: Triple
+  dbpm: Triple
+  blk: Triple
+  stl: Triple
+  salary_usd: Triple | null
 }
 
-export interface SimulateResult {
-  years: SimYear[]
-  value_per_dollar: number | null
-  share_below_repl_y3: number
-  verdict: 'TAKE' | "DON'T TAKE"
-  analogs: { bref_id: string; draft_year: number; name: string | null }[]
+export interface ForecastResult {
+  player_id: number
+  name: string | null
+  as_of: number
+  age_now: number
+  role: Role
+  current: Record<RoleStat | 'bpm' | 'mpg' | 'obpm' | 'g' | 'mp', number> & {
+    archetype: string | null
+    salary_usd: number | null
+    salary_share: number | null
+    seasons: number[]
+  }
+  years: ForecastYear[]
+  analogs: { bref_id: string; name: string | null; season: number; age: number; sim: number }[]
+  flags: string[]
+}
+
+export interface PickResult {
+  pick: number
+  n_peers: number
+  n_never_played: number
+  cohorts: [number, number]
+  p_in_league_y3: number
+  p_rotation: number
+  p_starter: number
+  bpm_y3: Triple
+  salary_share_y4_5: Triple | null
+  salary_usd_y4_5: Triple | null // the shares at today's cap
+  salary_cohorts: [number, number] | null
+  flags: string[]
 }
 
 export interface ContractResult {

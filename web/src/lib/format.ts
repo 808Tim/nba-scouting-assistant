@@ -2,6 +2,7 @@
 
 export function money(usd: number | null | undefined): string {
   if (usd == null || Number.isNaN(usd)) return '—'
+  if (usd === 0) return '$0'
   const m = usd / 1e6
   if (Math.abs(m) >= 1) return `$${m.toFixed(1)}M`
   return `$${Math.round(usd / 1e3)}K`
@@ -14,13 +15,15 @@ export function signedMoney(usd: number | null | undefined): string {
 
 export function num(x: number | null | undefined, digits = 1): string {
   if (x == null || Number.isNaN(x)) return '—'
-  return x.toFixed(digits)
+  const s = x.toFixed(digits)
+  return /^-0\.?0*$/.test(s) ? s.slice(1) : s // -0.04 shows as 0.0, not -0.0
 }
 
 export function signed(x: number | null | undefined, digits = 1): string {
   if (x == null || Number.isNaN(x)) return '—'
   const s = Math.abs(x).toFixed(digits)
-  return x > 0 ? `+${s}` : x < 0 ? `−${s}` : s
+  if (Number(s) === 0) return s // rounds to zero: no sign
+  return x > 0 ? `+${s}` : `−${s}`
 }
 
 export function pct(share: number | null | undefined, digits = 0): string {

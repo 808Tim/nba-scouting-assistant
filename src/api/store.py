@@ -22,7 +22,7 @@ from unidecode import unidecode
 from src import data, pipeline
 from src.config import LIVE_SEASON, season_str
 from src.models import m1_similarity, m2_potential, m3_salary, m4_value
-from src.tools import explain, p1_simulator, p2_contract
+from src.tools import career_forecast, explain, p1_simulator, p2_contract
 
 MODULES = {"m1": m1_similarity, "m2": m2_potential, "m3": m3_salary, "m4": m4_value,
            "shap": explain, "p1": p1_simulator, "p2": p2_contract}
@@ -256,9 +256,36 @@ def simulate(player_id: int | None = None, draft_pick: int | None = None, age: f
         res = p1_simulator.simulate(player_id=player_id)
     else:
         res = p1_simulator.simulate(profile={"draft_pick": draft_pick, "age": age if age is not None else 20.0})
-    bp = data.bref_players().set_index("bref_id")["name_bref"]
+    names = _peer_names()
     for a in res["analogs"]:
-        a["name"] = bp.get(a["bref_id"])
+        a["name"] = names.get(a["bref_id"])
+    return jsonable(res)
+
+
+@lru_cache(maxsize=1)
+def _peer_names() -> dict[str, str]:
+    """bref_id -> name, plus `nba_<person id>` -> name for draftees who never played (no B-Ref page)."""
+    names = data.bref_players().set_index("bref_id")["name_bref"].dropna().to_dict()
+    d = career_forecast.draft_list()
+    never = d[d["bref_id"].isna() & d["person_id"].notna()]
+    names.update({f"nba_{int(pid)}": n for pid, n in zip(never["person_id"], never["name"])})
+    return names
+
+
+def forecast(player_id: int) -> dict:
+    """Next five seasons of a current player from career analogs (career_forecast, role A)."""
+    res = career_forecast.forecast(player_id)
+    p = data.players()
+    hit = p.loc[p["player_id"] == player_id, "name"]
+    res["name"] = hit.iloc[0] if len(hit) else None
+    return jsonable(res)
+
+
+def pick(pick: int) -> dict:
+    """What players drafted within 5 picks of `pick` did by year 3 (no verdict)."""
+    res = career_forecast.pick_expectations(pick)
+    share = res.get("salary_share_y4_5")
+    res["salary_usd_y4_5"] = None if share is None else [v * data.cap_now() for v in share]  # at today's cap
     return jsonable(res)
 
 
