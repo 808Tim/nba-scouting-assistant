@@ -10,7 +10,10 @@ What is explained (phi_0 + sum of phi = this output, exactly):
   phi_0 + sum of phi is the uncalibrated score, which balanced class weights make too high for most players.
   "Raises" and "lowers" are relative to phi_0, the weighted average of the train rows (about 0.63, because starters
   play more minutes and the classes are balanced), so most drivers of an ordinary player are negative.
-- m3: STILL A PLACEHOLDER (z-score times a fixed weight, as in step 0) until role B registers a tree model.
+- m3: role B's registered tree model (`m3_salary`), share of the salary cap BEFORE m3_salary clips it to
+  SHARE_CLIP, in share points (0.01 = 1% of the cap). Inputs: `m3_salary.feature_matrix`, i.e. the given season
+  (t1), the one before (t2) and their difference (delta). Its groups are M3_GROUPS: the groups of FEATURE_GROUPS
+  that M3 also has, plus "points per game" (ppg, an M3-only input). See M3_GROUP_OF_BASE.
 
 Features are summed into the groups of features.FEATURE_GROUPS; the one-hot archetype columns go into "context".
 A group is shown under a readable name with one representative value of the player, see GROUPS.
@@ -29,13 +32,14 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
 
 from src import data
+from src.config import SEASONS
 from src import features as F
 from src.models import m2_potential as m2
-from src.models import m3_salary
+from src.models import m3_salary, registry
 
 log = logging.getLogger(__name__)
 
-IS_STUB = False  # m2a and m2b are real; the m3 branch follows m3_salary.IS_STUB
+IS_STUB = False
 MODELS = ("m2a", "m2b", "m3")
 
 TOP_GROUPS = 5  # groups that must stay at the top when the seed changes
@@ -132,34 +136,122 @@ def group_value(row: pd.Series, group: str) -> float:
     return 0.0 if pd.isna(row[feature]) else float(row[feature] * factor)
 
 
-# ---------------------------------------------------------------- m3 placeholder
+# ---------------------------------------------------------------- m3 (role B's salary model)
 
-_M3_GROUPS = {"scoring": "p100_pts", "efficiency": "adv_ts_pct", "playmaking": "p100_ast", "rebounding": "p100_reb",
-              "defense": "br_dbpm", "shot profile": "sz_ab3_freq", "age": "age_feb1", "minutes": "mpg",
-              "availability": "games_missed"}  # group -> player_seasons column
-_M3_WEIGHT = 0.012  # share of cap per standard deviation
-_M3_SIGN = {"age": -1.0, "availability": -1.0}
+# M3 columns are <layer>_<base>: t1_ = the season before signing (the explained season), t2_ = the one before,
+# delta_ = t1 - t2. t1_ and t2_ of a base column go into that column's group; every delta_ goes into "change".
+# The imputer's missing-value indicators go into the group of their column.
+M3_GROUP_OF_BASE: dict[str, str] = {
+    "age_feb1": "identity", "years_in_league": "identity",
+    "p100_pts": "box_per100", "p100_ast": "box_per100", "p100_fg3_a": "box_per100", "p100_fta": "box_per100",
+    "p100_reb": "box_per100",  # features.py has oreb and dreb; reb is their sum
+    "adv_ts_pct": "efficiency_usage", "adv_usg_pct": "efficiency_usage", "adv_ast_pct": "efficiency_usage",
+    "adv_reb_pct": "efficiency_usage", "adv_tm_tov_pct": "efficiency_usage",  # NBA versions of the B-Ref rates
+    "br_bpm": "impact", "br_obpm": "impact", "br_dbpm": "impact", "br_ws_48": "impact", "br_vorp": "impact",
+    "gp": "availability", "games_missed": "availability", "mpg": "availability", "min_pct": "availability",
+    "br_all_star": "context", "br_team_all_nba": "context", "br_team_all_defense": "context",
+    "br_share_nba_mvp": "context", "br_share_nba_roy": "context",
+    "ppg": "scoring_volume",  # M3 only: points per game, the input of the PPG baseline; no FEATURE_GROUPS match
+}
+# group -> (name shown, representative M3 column, factor, meaning of "value"); the extra group is M3 only
+M3_GROUPS: dict[str, tuple[str, str, float, str]] = {
+    "identity": (GROUPS["identity"][0], "t1_age_feb1", 1, "age on 1 February, years"),
+    "box_per100": (GROUPS["box_per100"][0], "t1_p100_pts", 1, "points per 100 possessions"),
+    "efficiency_usage": (GROUPS["efficiency_usage"][0], "t1_adv_usg_pct", 100, "usage, % of team plays"),
+    "impact": (GROUPS["impact"][0], "t1_br_bpm", 1, "BPM this season"),
+    "availability": (GROUPS["availability"][0], "t1_mpg", 1, "minutes per game"),
+    "change": (GROUPS["change"][0], "delta_br_bpm", 1, "BPM minus last season's BPM"),
+    "context": ("style and awards", "t1_br_all_star", 1, "All-Star this season (1 = yes)"),
+    "scoring_volume": ("points per game", "t1_ppg", 1, "points per game"),
+}
+M3_TREES = ("random_forest", "lightgbm", "xgboost")
+# phi_0 + sum of phi = M3 output within this tolerance; M2 keeps 1e-6. XGBoost stores thresholds and leaf values
+# and computes predictions in single precision (about 7 digits): on 2024-25 rows (outputs around 0.1) the error is
+# 2.5e-7 here, close to 1e-6, and the summation order can differ on other machines. 1e-5 is 0.001% of the cap.
+M3_ADDITIVITY_TOL = 1e-5
 
 
-@lru_cache(maxsize=None)
-def _m3_stats() -> tuple[pd.Series, pd.Series]:
-    ps = data.player_seasons()
-    x = ps.loc[ps["train_eligible"], [c for c in _M3_GROUPS.values() if c in ps.columns]].astype(float)
-    return x.mean(), x.std(ddof=0)
+def m3_group(column: str) -> str:
+    """M3_GROUPS key of an M3 input column (or of its missing-value indicator)."""
+    c = column.removeprefix("missingindicator_")
+    if c.startswith("delta_"):
+        return "change"
+    if c.startswith("archetype_"):
+        return "context"
+    return M3_GROUP_OF_BASE[c.split("_", 1)[1]]
 
 
-def _m3_placeholder(player_id: int, season: int) -> list[dict]:
-    if not m3_salary.IS_STUB:
-        log.warning("m3 is a real model now, but its drivers are still the placeholder: connect it in explain.py")
-    r = data.row(player_id, season)
-    mean, std = _m3_stats()
+def m3_model() -> dict:
+    """The registered M3 payload; trains M3 if none is saved. RuntimeError if it is not a tree model."""
+    if registry.latest_version("m3") is None:
+        log.warning("no saved m3 version: training one now")
+        m3_salary.train()
+    payload = m3_salary._loaded()
+    if payload["model_name"] not in M3_TREES:
+        raise RuntimeError(f"M3 is a {payload['model_name']}, TreeSHAP needs one of {M3_TREES}")
+    return payload
+
+
+def m3_rows(player_ids, season: int) -> pd.DataFrame:
+    """M3 inputs of the players' season `season` (m3_salary.feature_matrix), in the order of player_ids."""
+    x = m3_salary.feature_matrix(list(player_ids), season)
+    return x.loc[[p for p in player_ids if p in x.index]]
+
+
+def m3_output(x: pd.DataFrame) -> np.ndarray:
+    """The explained quantity: the M3 share of the cap before m3_salary clips it to SHARE_CLIP."""
+    return np.asarray(m3_model()["estimator"].predict(x), dtype=float)
+
+
+def m3_contributions(x: pd.DataFrame, estimator=None) -> tuple[pd.DataFrame, float]:
+    """(phi per row and M3 input column, phi_0), in share of the cap; indicators added to their column."""
+    est = estimator if estimator is not None else m3_model()["estimator"]
+    prep, tree = est[:-1], est[-1]
+    explainer = shap.TreeExplainer(tree)
+    values = np.asarray(explainer.shap_values(prep.transform(x)), dtype=float)
+    # read phi_0 only after shap_values: for XGBoost a fresh explainer reports a slightly different expected_value
+    base = float(np.ravel(explainer.expected_value)[0])
+    phi = pd.DataFrame(values, columns=prep.get_feature_names_out(), index=x.index)
+    phi = phi.T.groupby(lambda c: c.removeprefix("missingindicator_")).sum().T
+    return phi[list(x.columns)], base
+
+
+def m3_by_group(phi: pd.DataFrame) -> pd.DataFrame:
+    """Sum of phi over the columns of each M3 group; columns = M3_GROUPS keys."""
+    return phi.T.groupby(m3_group).sum().T[list(M3_GROUPS)]
+
+
+def m3_importance(x: pd.DataFrame, estimator=None) -> pd.Series:
+    """Mean |phi| per M3 group over the rows of x, largest first."""
+    return m3_by_group(m3_contributions(x, estimator)[0]).abs().mean().sort_values(ascending=False, kind="stable")
+
+
+def m3_seed_importance(x: pd.DataFrame, seeds: tuple[int, ...] = (0, 1, 2)) -> list[pd.Series]:
+    """m3_importance for one refit per random seed, on the rows the served M3 was fitted on.
+
+    Those rows follow m3_salary.train: market contracts of the train and validation seasons, train rows first,
+    flagged contracts dropped if the metrics say so. Uses private helpers of role B's module."""
+    from sklearn.base import clone
+
+    payload, info = m3_model(), registry.metrics("m3")
+    frame = m3_salary._contract_frame(include_flagged=True)
+    (lo, hi), (vlo, vhi) = (map(int, SEASONS["splits"]["m3"][p]) for p in ("train", "val"))
+    if info["flags"] == "dropped":
+        frame = frame[~frame["forced_split"].astype(bool) & ~frame["after_gap"].astype(bool)]
+    fit = pd.concat([frame[frame["sign_season"].between(lo, hi)], frame[frame["sign_season"].between(vlo, vhi)]])
+    step = payload["estimator"].steps[-1][0]
     out = []
-    for group, col in _M3_GROUPS.items():
-        if col not in mean.index or pd.isna(r.get(col)):
-            continue
-        z = (float(r[col]) - mean[col]) / (std[col] or 1.0)
-        out.append({"group": group, "value": float(r[col]), "phi": float(z * _M3_WEIGHT * _M3_SIGN.get(group, 1.0))})
+    for s in seeds:
+        est = clone(payload["estimator"]).set_params(**{f"{step}__random_state": s})
+        est.fit(fit[payload["features"]], fit["share"].to_numpy(float))
+        out.append(m3_importance(x, est))
     return out
+
+
+def m3_value(row: pd.Series, group: str) -> float:
+    """Representative value of an M3 group; 0.0 if unknown."""
+    _, column, factor, _ = M3_GROUPS[group]
+    return 0.0 if pd.isna(row[column]) else float(row[column] * factor)
 
 
 # ---------------------------------------------------------------- interface
@@ -168,12 +260,15 @@ def top_drivers(player_id: int, season: int, model: str, n: int = 3) -> list[dic
     """Top-n feature groups by |phi|, largest first: [{"group": str, "value": float, "phi": float}].
 
     model in {"m2a", "m2b", "m3"}. group: readable name, value: the player's representative value (both in GROUPS).
-    phi: BPM points for m2a, probability (0-1) before calibration for m2b, share of cap for m3 (placeholder).
-    data.PlayerNotFound if the player has no such season."""
+    phi: BPM points for m2a, probability (0-1) before calibration for m2b, share of the cap before clipping for m3
+    (groups and values in M3_GROUPS). data.PlayerNotFound if the player has no such season."""
     if model not in MODELS:
         raise ValueError(f"model must be one of {MODELS}")
     if model == "m3":
-        out = _m3_placeholder(player_id, season)
+        data.row(player_id, season)  # PlayerNotFound
+        x = m3_rows([player_id], season)
+        phi = m3_by_group(m3_contributions(x)[0]).iloc[0]
+        out = [{"group": M3_GROUPS[g][0], "value": m3_value(x.iloc[0], g), "phi": float(v)} for g, v in phi.items()]
     else:
         x = m2.serving_rows(pd.DataFrame({"player_id": [player_id], "season": [season]}))
         phi = by_group(contributions(m2._load(model)["model"], x)[0]).iloc[0]

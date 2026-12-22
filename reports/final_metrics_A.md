@@ -1,4 +1,4 @@
-# Final metrics, part A: M1, M2a, M2b, SHAP
+# Final metrics, part A: M1, M2a, M2b, SHAP (M2 and M3)
 
 Test seasons: 2021-22 to 2023-24 (feature seasons 2021-2023; targets two seasons later). They were evaluated once, with frozen models. The models were trained on 2013-2018; model type, settings and thresholds were chosen on 2013-2020. Validation = 2019-2020.
 
@@ -11,7 +11,8 @@ Code and all tables: `notebooks/08_final_eval_A.ipynb`. Intervals are 95% bootst
 | M1 | same top-10 neighbours a season later | 28.0% | 10.6% (positions) | yes |
 | M2a | MAE, BPM points | 1.227 | 1.554 (same BPM) | yes, interval of the gain 0.257 to 0.398 |
 | M2b | PR-AUC | 0.757 | 0.725 (minutes) | **not proven**, interval of the gain -0.008 to 0.074 |
-| SHAP | additivity error, stability | 6e-14, stable | required 1e-6 | passes both checks |
+| SHAP of M2 | additivity error, stability | 6e-14, stable | required 1e-6 | passes both checks |
+| SHAP of M3 (2024-25 players, not test) | additivity error, stability | 2.5e-7, stable with tolerance | required 1e-5 | passes both checks |
 
 ## M1: archetypes and similar players
 
@@ -88,6 +89,16 @@ M2b ranks players well, but its advantage over minutes alone is not proven. On t
 | Stable over seeds 0, 1, 2 (`is_stable`) | yes | yes |
 | Most important group | overall impact | playing time |
 
-The explanations hold on test. The parts add up to the model output on all 656 M2 rows and on all 1,716 player-seasons of the test seasons (largest error 6e-14, required 1e-6). Both models pass the stability criterion, even without its 25% tolerance: the same five groups lead for seeds 0, 1 and 2. The importances are almost the same as on validation: M2a depends on overall impact (1.22 BPM points on average; the next group has 0.13), M2b on playing time (20 percentage points) and then overall impact (9). One change: for M2b the fifth place goes to "team, style, awards" on test and to "shot profile" on validation; the two are almost equal. What SHAP does not give: causes. It also explains M2b before calibration, not the served probability. M3 is not covered, because it is still a stub (role B).
+The explanations hold on test. The parts add up to the model output on all 656 M2 rows and on all 1,716 player-seasons of the test seasons (largest error 6e-14, required 1e-6). Both models pass the stability criterion, even without its 25% tolerance: the same five groups lead for seeds 0, 1 and 2. The importances are almost the same as on validation: M2a depends on overall impact (1.22 BPM points on average; the next group has 0.13), M2b on playing time (20 percentage points) and then overall impact (9). One change: for M2b the fifth place goes to "team, style, awards" on test and to "shot profile" on validation; the two are almost equal. What SHAP does not give: causes. It also explains M2b before calibration, not the served probability.
 
 *Figure: `final_shap_groups.png`*
+
+### M3
+
+| Check, 442 players of 2024-25 | M3 |
+|---|---|
+| Largest additivity error | 2.5e-7 (allowed 1e-5) |
+| Stable over seeds 0, 1, 2 (`is_stable`) | yes; strict version (no tolerance): no |
+| Most important groups (mean \|phi\|, % of the cap) | playing time 3.1, points per game 1.9, overall impact 1.4 |
+
+M3, role B's salary model (XGBoost), is explained with the same method in `notebooks/05_shap.ipynb`, on the 442 players with at least 250 minutes in 2024-25. This is not a test-season evaluation: M3 has its own splits by contract year (role B), and 2024-25 is the latest season whose awards are in the data. M3 prices mainly playing time (3.1% of the cap on average), points per game (1.9%, a group that only M3 has) and overall impact (1.4%); every other group adds less than 0.4%. The parts add up to the output within 2.5e-7 (allowed 1e-5 for M3: XGBoost computes in single precision). M3 passes the stability criterion only thanks to its 25% tolerance: the first three groups are the same for every seed, but places 4 to 6 swap. Example: Bradley Beal's minutes and points raise his fair salary, his BPM of -1.1 lowers it, and the result, 13.5% of the cap, is far below his actual 35.7%. The figures are `shap_05_m3_groups.png` and `shap_06_m3_examples.png`.
