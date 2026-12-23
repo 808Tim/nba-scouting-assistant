@@ -1,32 +1,28 @@
-# React + TypeScript + Vite
+# NBA Scouting Assistant: web app
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite front end of the [NBA Scouting Assistant](../README.md).
 
-Currently, two official plugins are available:
+Pages: landing, ask the assistant, player search, player page (archetype, similar players, potential,
+fair salary, career forecast), compare, and the draft-pick simulator.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run locally
 
-## React Compiler
+Start the API first (from the repository root): `uvicorn src.api.main:app --reload`. Then:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev        # http://localhost:5173
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+In development, requests to `/api/*` are proxied to the API on `http://127.0.0.1:8000`
+(see `vite.config.ts`), so no CORS setup is needed.
+
+## Build
+
+```bash
+npm run build      # type-check, then build into dist/
+npm run preview    # serve the build locally
+```
+
+In production the site calls the API directly: set `VITE_API_URL` to the API URL (no trailing slash)
+at build time. See [`../deploy/README.md`](../deploy/README.md).
