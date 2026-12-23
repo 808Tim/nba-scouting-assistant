@@ -18,7 +18,10 @@ reports/
 docs/
 team/
 tests/
-data/raw/
+data/raw/*
+!data/raw/nba_api/
+data/raw/nba_api/*
+!data/raw/nba_api/draft_history.parquet
 web/
 
 # LLM cache and logs hold users' questions; only the model folders are copied (see Dockerfile)
