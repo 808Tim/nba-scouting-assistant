@@ -30,6 +30,8 @@ COPY config/ config/
 COPY src/ src/
 COPY data/processed/ data/processed/
 COPY data/interim/ data/interim/
+# the one raw table the API reads: the draft list behind the pick expectations (career_forecast.draft_list)
+COPY data/raw/nba_api/draft_history.parquet data/raw/nba_api/
 RUN mkdir -p artifacts && useradd --create-home --uid 1000 app && chown -R app /app
 USER app
 

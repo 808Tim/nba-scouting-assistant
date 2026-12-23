@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from src import data
 from src.api import store
+from src.tools import career_forecast
 from src.nl.parser import Parsed
 from src.nl.schema import Fact, Facts, Intent
 
@@ -233,6 +234,9 @@ def _forecast(p: Parsed, b: _Builder) -> None:
     for f in res["flags"]:
         if f in FLAG_NOTES:
             b.text(f"note.{f}", "note", FLAG_NOTES[f])
+    if "age_cap" in res["flags"]:  # the note quotes this age: the verifier needs it as a number
+        cap = career_forecast.MAX_AGE
+        b.add("max_age", "oldest age the forecast covers", (float(cap), str(cap)), "num")
     for y in res["years"]:
         k = f"y{y['year']}"
         b.add(f"{k}.season", f"year {y['year']} season", season_fmt(y["season"]), "season")
