@@ -1,17 +1,20 @@
 import { motion } from 'motion/react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { TABS } from '../lib/tabs'
+import ErrorBoundary from './ErrorBoundary'
 import { BallMark, NavIcon } from './nav'
 import PageSlide from './PageSlide'
 import PlayerSearch from './PlayerSearch'
 import ThemeToggle from './ThemeToggle'
 
 export default function Layout() {
+  const location = useLocation()
+  const intro = (location.state as { intro?: boolean } | null)?.intro === true
   return (
     <div className="min-h-screen">
       {/* Floating glass bar: content scrolls underneath and shows through, blurred. */}
       <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6">
-        <div className="liquid-thin mx-auto flex max-w-[1392px] flex-wrap items-center gap-x-6 gap-y-2 rounded-[28px]! px-3 py-2 sm:rounded-full! sm:px-4">
+        <div className={`liquid-thin mx-auto ${intro ? 'intro-arrive' : ''} flex max-w-[1392px] flex-wrap items-center gap-x-6 gap-y-2 rounded-[28px]! px-3 py-2 sm:rounded-full! sm:px-4`}>
           <NavLink to="/" className="flex items-center gap-2.5 pl-1" aria-label="Scout, home">
             <BallMark />
             <span className="font-display text-xl font-extrabold tracking-wide">Scout</span>
@@ -59,9 +62,22 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-6">
-        <PageSlide />
+      {/* z-index 1: over the 3D court while it flies in from the landing page (PersistentCourt) */}
+      <main className="relative z-[1] mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-6">
+        {/* a page that fails to draw shows a note, not a blank screen; resets on the next page */}
+        <ErrorBoundary key={location.pathname} fallback={<PageFailed />}>
+          <PageSlide />
+        </ErrorBoundary>
       </main>
+    </div>
+  )
+}
+
+function PageFailed() {
+  return (
+    <div className="panel p-8">
+      <h1 className="scoreboard text-5xl">Something went wrong</h1>
+      <p className="mt-3 text-muted">This page could not be drawn. Try another player or page, or reload.</p>
     </div>
   )
 }

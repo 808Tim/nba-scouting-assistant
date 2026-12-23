@@ -1,4 +1,4 @@
-"""NL evaluation (T6.7): 50 hand-labelled questions, the keyword baseline vs LLM parsers.
+"""NL evaluation (T6.7): 50 hand-labeled questions, the keyword baseline vs LLM parsers.
 
     python -m src.nl.evaluate                                # keywords + Gemini 3.5 Flash-Lite
     python -m src.nl.evaluate --systems gemma-4-26b-a4b-it   # one more system, others kept

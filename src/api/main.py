@@ -15,7 +15,7 @@ import time
 from collections import defaultdict, deque
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -75,9 +75,11 @@ def search(position: Literal["G", "F", "C"] | None = None,
            salary_min: float | None = Query(None, ge=0, description="USD"),
            salary_max: float | None = Query(None, ge=0, description="USD"),
            archetype: str | None = None,
-           sort: Literal["value", "potential", "bpm", "salary", "fair_gap"] = "value",
+           sort: Literal["value", "potential", "bpm", "salary", "fair_gap", "defense", "offense"] = "value",
            limit: int = Query(10, ge=1, le=600), season: int | None = None) -> dict:
-    """Ranked shortlist with value index (M4), potential (M2) and fair salary (M3)."""
+    """Ranked shortlist with value index (M4), potential (M2) and fair salary (M3).
+    sort=defense / offense ranks by defensive / offensive box plus-minus among regular players
+    (15+ minutes, 30%+ of games)."""
     return store.search(position, age_min, age_max, salary_min, salary_max, archetype, sort, limit, season)
 
 
@@ -110,6 +112,19 @@ def simulate_profile(draft_pick: int = Query(..., ge=1, le=60), age: float = Que
 def simulate_player(player_id: int) -> dict:
     """Career scenarios for a drafted player, from his draft slot and rookie season (P1)."""
     return store.simulate(player_id=player_id)
+
+
+@app.get("/forecast/{player_id}", tags=["models"])
+def forecast(player_id: int) -> dict:
+    """Next five seasons of a current player: chance to stay in the league, BPM, minutes, role stats,
+    fair salary held flat; nothing past age 40 (career forecast)."""
+    return store.forecast(player_id)
+
+
+@app.get("/pick/{pick}", tags=["models"])
+def pick(pick: int = Path(..., ge=1, le=60)) -> dict:
+    """What players drafted within 5 picks of `pick` did by year 3: in the league, rotation, starter, BPM, salary."""
+    return store.pick(pick)
 
 
 @app.get("/contract/{player_id}", tags=["models"])

@@ -36,7 +36,7 @@
   --radius-chip: 999px;
 }
 
-/* Surfaces that are not single colours. */
+/* Surfaces that are not single colors. */
 :root,
 [data-theme='dark'] {
   --panel-bg: rgb(22 27 35 / 0.82);
@@ -81,7 +81,7 @@
   --color-down: #5b9bff;
   color: var(--color-ink);
 }
-/* Daytime arena: the house lights are on. Cool grey hall lit by daylight, crisp white cards that
+/* Daytime arena: the house lights are on. Cool gray hall lit by daylight, crisp white cards that
    sit on it with a real two-layer shadow, deep ink. Glows become tinted daylight, not neon. */
 [data-theme='light'] {
   --color-arena: #e8ecf1;
@@ -114,7 +114,7 @@
   --stage-shadow: 0 24px 50px -30px rgb(30 40 60 / 0.35);
   --well-shadow: 0 20px 44px -22px rgb(30 45 70 / 0.45);
   --scroll-thumb: rgb(24 34 47 / 0.22);
-  /* the lit court is busy behind dark text: a wider, denser veil of the hall colour */
+  /* the lit court is busy behind dark text: a wider, denser veil of the hall color */
   /* as at night but softer: a light dark vignette in the corner behind white letters (see .hero-copy) */
   --hero-scrim: radial-gradient(ellipse 100% 110% at 0% 100%, rgb(12 16 22 / 0.62) 0%, rgb(12 16 22 / 0.4) 45%, rgb(12 16 22 / 0.12) 70%, transparent 88%);
   /* daylight: warm sun from the top left, sky blue from the high windows, hardwood bounce below */
@@ -145,7 +145,7 @@
     background-attachment: fixed;
   }
 
-  /* Scrollbars: a thin rounded thumb on a clear track, instead of the system's grey bar. */
+  /* Scrollbars: a thin rounded thumb on a clear track, instead of the system's gray bar. */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--scroll-thumb) transparent;
@@ -198,7 +198,7 @@
   box-shadow: inset 0 1px 0 var(--edge-mid), var(--float-shadow);
 }
 
-/* The header's glass: no tint, a heavy blur turns whatever passes beneath into soft colour. */
+/* The header's glass: no tint, a heavy blur turns whatever passes beneath into soft color. */
 @utility liquid-thin {
   border: 1px solid transparent;
   border-radius: var(--radius-panel);
@@ -252,7 +252,7 @@
   line-height: 0.95;
 }
 
-/* Light theme: the active-tab lens is a white pebble on the grey pill. */
+/* Light theme: the active-tab lens is a white pebble on the gray pill. */
 [data-theme='light'] .lens {
   background:
     linear-gradient(180deg, #ffffff, rgb(255 255 255 / 0.85)) padding-box,
@@ -330,7 +330,7 @@
       0 2px 14px rgb(10 14 20 / 0.45);
   }
 
-  /* On white the soft night glow disappears: the same thin rim in pure accent colours, a denser halo. */
+  /* On white the soft night glow disappears: the same thin rim in pure accent colors, a denser halo. */
   [data-theme='light'] .beam {
     box-shadow:
       inset 0 0 0 1px rgb(16 24 40 / 0.12),
@@ -366,7 +366,7 @@
     backdrop-filter: blur(4px) saturate(1.8) brightness(1.2);
   }
 
-  /* Chart lines with a faint glow of their own colour. */
+  /* Chart lines with a faint glow of their own color. */
   .glow-a .recharts-line-curve {
     filter: drop-shadow(0 0 5px color-mix(in oklab, var(--color-up) 60%, transparent));
   }
@@ -406,6 +406,16 @@
   }
   100% {
     background-color: transparent;
+  }
+}
+/* Arriving at Ask from the landing page: the interface appears over the 3D frame as it settles. */
+.intro-arrive {
+  animation: intro-arrive 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
+}
+@keyframes intro-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
   }
 }
 @keyframes caret-blink {

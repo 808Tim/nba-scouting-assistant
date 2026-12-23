@@ -23,7 +23,7 @@ class Intent(str, Enum):
 
 
 Position = Literal["G", "F", "C"]
-RankBy = Literal["value", "potential", "bpm", "salary", "fair_gap"]
+RankBy = Literal["value", "potential", "bpm", "salary", "fair_gap", "defense", "offense"]
 ExplainModel = Literal["potential", "salary"]
 
 REQUIRED: dict[Intent, tuple[str, ...]] = {
@@ -50,7 +50,7 @@ class Query(BaseModel):
     salary_min_musd: float | None = Field(None, ge=0, description="Minimum salary, millions of USD")
     salary_max_musd: float | None = Field(None, ge=0, description="Maximum salary, millions of USD")
     archetype: str | None = Field(None, description="Play-style archetype name, e.g. 'stretch big'")
-    rank_by: RankBy | None = Field(None, description="value (default), potential, bpm, salary, fair_gap")
+    rank_by: RankBy | None = Field(None, description="value (default), potential, bpm, salary, fair_gap, defense, offense")
     limit: int | None = Field(None, ge=1, le=25, description="How many players to return")
     # similar
     k: int | None = Field(None, ge=1, le=20, description="How many similar players")

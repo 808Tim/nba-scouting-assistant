@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useTheme } from '../lib/theme'
+import { canvasApi, lens } from './courtStore'
 import { BALL_R, BASELINE_Z, COURT_D, COURT_W, RIM_R, RIM_Y, ballTexture, courtTexture, crowdGeometry, netGeometry } from './court'
 import { HOVER, SHOT_ARRIVAL_S, SPOT, type Cue, type Seg, type V3, atHover, dribbleY, position, shot, toHand, toHover } from './shots'
 
@@ -55,6 +56,7 @@ export default function CourtHero({ cue, onArrive, view = 'near', from, still = 
       <color attach="background" args={[hall]} />
       <fog attach="fog" args={[hall, view === 'near' ? 12 : 20, view === 'near' ? 30 : 46]} />
       <Exposure value={light ? 0.9 : 1.05} />
+      <Flight />
       <CameraRig view={view} from={still ? undefined : from} still={still} />
       <Lights light={light} />
       <Floor light={light} />
@@ -87,6 +89,23 @@ function Warmup({ onReady }: { onReady: () => void }) {
   return null
 }
 
+/** Runs the page-to-page flight's step before the camera moves, and lets it resize the canvas
+ * and draw at once (see PersistentCourt). Mounted before CameraRig: frame callbacks run in order. */
+function Flight() {
+  const { setSize, advance } = useThree()
+  useEffect(() => {
+    canvasApi.snap = (w, h, draw) => {
+      setSize(w, h) // r3f resizes the renderer and the camera synchronously
+      if (draw) advance(performance.now())
+    }
+    return () => {
+      canvasApi.snap = null
+    }
+  }, [setSize, advance])
+  useFrame(() => lens.step?.(performance.now()))
+  return null
+}
+
 type Pose = { pos: V3; look: V3; fov: number }
 
 /** Camera for each view; a wider lens and a step back on narrow screens. */
@@ -116,7 +135,11 @@ function CameraRig({ view, from, still }: { view: CourtView; from?: CourtView; s
   useFrame((state, dtRaw) => {
     // three.js cameras are mutable objects: moving them every frame is the r3f way.
     const cam = state.camera as THREE.PerspectiveCamera
-    const aspect = state.size.width / state.size.height
+    // flying between pages: the camera frames the lens box, not the whole canvas
+    const box = lens.box
+    // the live size: a landing flight may have resized the canvas earlier in this very frame
+    const size = state.get().size
+    const aspect = box ? box.width / box.height : size.width / size.height
     const p = pose(view, aspect)
     const g = goal.current
     g.pos.set(...p.pos)
@@ -126,8 +149,9 @@ function CameraRig({ view, from, still }: { view: CourtView; from?: CourtView; s
       g.pos.x += Math.sin(t * 0.12) * 1.6
       g.pos.y += Math.sin(t * 0.09) * 0.4
     }
-    if (first.current) {
+    if (first.current || lens.cut) {
       first.current = false
+      lens.cut = false
       const s = pose(from ?? view, aspect)
       cam.position.set(...s.pos)
       look.current.set(...s.look)
@@ -139,6 +163,9 @@ function CameraRig({ view, from, still }: { view: CourtView; from?: CourtView; s
     look.current.lerp(g.look, k)
     cam.fov += (p.fov - cam.fov) * k
     cam.lookAt(look.current)
+    cam.aspect = aspect
+    if (box) cam.setViewOffset(box.width, box.height, -box.left, -box.top, size.width, size.height)
+    else if (cam.view?.enabled) cam.clearViewOffset()
     cam.updateProjectionMatrix()
   })
   return null
@@ -252,7 +279,7 @@ function Floor({ light }: { light: boolean }) {
 }
 
 const steelDark = new THREE.MeshStandardMaterial({ color: '#232a34', roughness: 0.55, metalness: 0.4 })
-// With the lights on a near-black stanchion is the darkest thing in view; a light grey one recedes.
+// With the lights on a near-black stanchion is the darkest thing in view; a light gray one recedes.
 const steelLight = new THREE.MeshStandardMaterial({ color: '#8f9aa8', roughness: 0.5, metalness: 0.25 })
 const white = new THREE.MeshStandardMaterial({ color: '#f2efe9', roughness: 0.4, emissive: '#f2efe9', emissiveIntensity: 0.08 })
 

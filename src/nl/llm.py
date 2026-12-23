@@ -236,7 +236,7 @@ class GeminiClient:
 class MockClient:
     """Offline client for tests and for running without a key.
 
-    `parse_fn(text) -> dict` and `write_fn(prompt) -> str` define the behaviour; by default parse
+    `parse_fn(text) -> dict` and `write_fn(prompt) -> str` define the behavior; by default parse
     raises and write raises, so the writer uses its template answer (see nl.ask.offline_client).
     """
 

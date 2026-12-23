@@ -10,6 +10,7 @@ import { samplePlaceholder, samplePrompts } from '../lib/prompts'
 import { useTypewriter } from '../lib/useTypewriter'
 import type { CourtCue } from '../three/CourtHero'
 import PersistentCourt from '../three/PersistentCourt'
+import { useCourtFlying } from '../three/courtStore'
 
 // three.js is ~600 KB: load it after the page itself is on screen.
 
@@ -26,6 +27,9 @@ export default function AskPage() {
   const reduced = useReducedMotion()
   // Coming from the landing page's Explore: the camera finishes its way down to the court.
   const intro = (useLocation().state as { intro?: boolean } | null)?.intro === true
+  // ... while the frame shrinks from full screen into the card, the rest of the screen appears over it
+  const flying = useCourtFlying()
+  const arrive = intro && !reduced ? 'intro-arrive' : ''
   const [turns, setTurns] = useState<Turn[]>([])
   const [cue, setCue] = useState<CourtCue>({ kind: 'idle', id: 0 })
   const [text, setText] = useState('')
@@ -108,7 +112,7 @@ export default function AskPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[290px_minmax(0,1fr)_290px]">
-      <div className="order-2 grid gap-5 sm:grid-cols-2 xl:order-1 xl:grid-cols-1 xl:content-start">
+      <div className={`order-2 grid gap-5 sm:grid-cols-2 xl:order-1 xl:grid-cols-1 xl:content-start ${arrive}`}>
         <BestValue />
         <RisingYoung />
       </div>
@@ -116,13 +120,13 @@ export default function AskPage() {
       <div className="order-1 min-w-0 xl:order-2">
         <section className="relative h-[320px] overflow-hidden rounded-[22px] border border-fg/10 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)] sm:h-[400px]">
           {/* under the canvas while it loads and fades in */}
-          <div className="absolute inset-0"><HeroFallback /></div>
+          <div className={`absolute inset-0 ${flying ? 'opacity-0' : ''}`}><HeroFallback /></div>
           <PersistentCourt cue={reduced ? { kind: 'idle', id: 0 } : cue} onArrive={reveal} from={intro ? 'mid' : undefined} still={!!reduced} />
           <div
             className="pointer-events-none absolute inset-0"
             style={{ background: 'var(--hero-scrim)' }}
           />
-          <div className="hero-copy pointer-events-none absolute bottom-12 left-6 max-w-md sm:bottom-14 sm:left-8">
+          <div className={`hero-copy pointer-events-none absolute bottom-12 left-6 max-w-md sm:bottom-14 sm:left-8 ${arrive}`}>
             <h1 className="scoreboard text-6xl sm:text-7xl">Ask the scout</h1>
             <p className="mt-2 text-sm text-ink/85 sm:text-base [[data-theme=light]_&]:text-white/95">
               Questions about players, salaries and draft picks, in plain English. Every number in the answer is checked
@@ -132,7 +136,7 @@ export default function AskPage() {
         </section>
 
         <form
-          className="beam z-10 mx-3 -mt-8 flex items-center gap-2 p-2 sm:mx-8"
+          className={`beam z-10 mx-3 -mt-8 flex items-center gap-2 p-2 sm:mx-8 ${arrive}`}
           data-busy={mutation.isPending}
           onSubmit={(e) => {
             e.preventDefault()
@@ -185,7 +189,7 @@ export default function AskPage() {
           </button>
         </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 px-3 sm:px-8">
+        <div className={`mt-3 flex flex-wrap items-center gap-1.5 px-3 sm:px-8 ${arrive}`}>
           <button
             type="button"
             onClick={() => {
@@ -230,7 +234,7 @@ export default function AskPage() {
         </div>
       </div>
 
-      <div className="order-3 grid gap-5 sm:grid-cols-2 xl:grid-cols-1 xl:content-start">
+      <div className={`order-3 grid gap-5 sm:grid-cols-2 xl:grid-cols-1 xl:content-start ${arrive}`}>
         <Underpaid />
         <DataStatus />
       </div>

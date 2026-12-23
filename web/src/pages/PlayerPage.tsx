@@ -3,13 +3,15 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, headshotUrl, teamLogoUrl } from '../api/client'
 import type { ContractResult, PlayerProfile } from '../api/types'
+import SpecialtyBadge from '../components/SpecialtyBadge'
 import PlayerAvatar from '../components/PlayerAvatar'
 import TeamLogo from '../components/TeamLogo'
 import { ErrorNote, Loading, Section, Stat, Verdict } from '../components/ui'
 import DriverBars from '../features/ask/DriverBars'
-import { CareerBpmChart, CareerSalaryChart, SimFanChart } from '../features/charts/Charts'
+import { CareerBpmChart, CareerSalaryChart, ForecastFanChart } from '../features/charts/Charts'
 import { teamColor } from '../lib/teams'
 import { age, money, num, pct, seasonStr, signed, signedMoney } from '../lib/format'
+import { forecastStats } from '../lib/roles'
 
 export default function PlayerPage() {
   const id = Number(useParams().id)
@@ -39,7 +41,7 @@ export default function PlayerPage() {
         <Section title="Salary history" note="Salary by season in US dollars." className="lg:col-span-2">
           <CareerSalaryChart career={p.career} />
         </Section>
-        {p.draft_pick ? <DraftPanel id={id} pick={p.draft_pick} year={p.draft_year} /> : <UndraftedPanel />}
+        <ForecastPanel id={id} />
       </div>
     </div>
   )
@@ -74,13 +76,17 @@ function Hero({ p }: { p: PlayerProfile }) {
         />
       )}
       <div className="relative grid gap-6 p-5 sm:p-8 md:grid-cols-[auto_minmax(0,1fr)]">
-        {/* The photo box runs the full height of the header (a long name or wrapped question
-            buttons make it taller), with the team colour rising behind the player. */}
-        <div
-          className="relative mx-auto h-48 w-64 overflow-hidden rounded-2xl md:mx-0 md:h-auto md:min-h-56 md:w-76 md:self-stretch"
-          style={{ background: `linear-gradient(to top, ${teamColor(c.team, '#2a3240')}59, color-mix(in oklab, var(--color-glass-edge) 35%, transparent) 55%, color-mix(in oklab, var(--color-glass-edge) 15%, transparent))` }}
-        >
-          <img src={headshotUrl(p.player_id)} alt={p.name} className="absolute inset-0 h-full w-full object-cover object-[50%_12%]" onError={(e) => (e.currentTarget.style.display = 'none')} />
+        {/* Left column: the photo, then the two main actions under it (fills the space a tall header leaves). */}
+        <div className="mx-auto flex w-48 flex-col gap-3 sm:w-64 md:mx-0 md:w-76">
+          {/* Fixed 4:5 photo card, the same crop for every player whatever the header's height,
+              with the team color rising behind the player. */}
+          <div
+            className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl"
+            style={{ background: `linear-gradient(to top, ${teamColor(c.team, '#2a3240')}59, color-mix(in oklab, var(--color-glass-edge) 35%, transparent) 55%, color-mix(in oklab, var(--color-glass-edge) 15%, transparent))` }}
+          >
+            <img src={headshotUrl(p.player_id)} alt={p.name} className="absolute inset-0 h-full w-full object-cover object-[50%_12%]" onError={(e) => (e.currentTarget.style.display = 'none')} />
+          </div>
+          <div className="hidden md:block"><HeroActions id={p.player_id} last={last} /></div>
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-sm text-muted">
@@ -90,6 +96,7 @@ function Hero({ p }: { p: PlayerProfile }) {
             <span>{c.season_str}</span>
           </div>
           <h1 className="scoreboard mt-2 text-6xl sm:text-7xl">{p.name}</h1>
+          <SpecialtyBadge s={c.specialty} className="mt-3 text-xs" />
           <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {bio.filter(([, v]) => v).map(([k, v]) => (
               <div key={k}>
@@ -98,27 +105,106 @@ function Hero({ p }: { p: PlayerProfile }) {
               </div>
             ))}
           </dl>
-          <div className="mt-6 grid grid-cols-3 gap-4 sm:grid-cols-6">
-            <Stat size="md" value={num(c.ppg)} label="points" />
-            <Stat size="md" value={num(c.rpg)} label="rebounds" />
-            <Stat size="md" value={num(c.apg)} label="assists" />
-            <Stat size="md" value={num(c.mpg)} label="minutes" />
-            <Stat size="md" value={signed(c.bpm)} label="BPM" />
-            <Stat size="md" value={money(c.salary)} label="salary" />
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            {[`Is ${p.name} overpaid?`, `What is ${p.name}'s potential?`, `Who plays like ${p.name} but costs less?`].map((q) => (
+          <HeroStats c={c} />
+          <SpecialtyProfile c={c} />
+          {/* on phones the actions come after the numbers, not between the photo and the name */}
+          <div className="mt-6 md:hidden"><HeroActions id={p.player_id} last={last} /></div>
+          <div className="mt-6 text-xs font-semibold uppercase tracking-wide text-muted">Ask the scout about him</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[`Is ${p.name} overpaid?`, `What is ${p.name}'s fair salary over the next 5 years?`, `What is ${p.name}'s potential?`, `Who plays like ${p.name} but costs less?`].map((q) => (
               <button key={q} onClick={() => navigate(`/ask?prefill=${encodeURIComponent(q)}`)} className="glass rounded-chip px-3 py-1.5 text-left text-sm text-muted hover:border-fg/20 hover:text-ink">
                 {q}
               </button>
             ))}
-            <Link to={`/compare?a=${p.player_id}`} className="rounded-chip bg-ball/15 px-3 py-1.5 text-sm font-medium text-ball ring-1 ring-ball/40 hover:bg-ball/25">
-              Compare {last} with…
-            </Link>
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+function HeroActions({ id, last }: { id: number; last: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Link
+        to={`/simulator?player=${id}`}
+        className="mt-1 inline-flex items-center justify-center gap-2 rounded-chip bg-ball px-4 py-2.5 text-sm font-semibold text-[#1a1206] shadow-[0_6px_20px_-8px_var(--color-ball)] hover:brightness-110"
+      >
+        Simulate his next 5 seasons <span aria-hidden>→</span>
+      </Link>
+      <Link to={`/compare?a=${id}`} className="inline-flex justify-center rounded-chip bg-ball/15 px-4 py-2.5 text-sm font-medium text-ball ring-1 ring-ball/40 hover:bg-ball/25">
+        Compare {last} with…
+      </Link>
+    </div>
+  )
+}
+
+type C = PlayerProfile['current']
+
+/** The season line, his specialty's numbers first and in the accent color. */
+function HeroStats({ c }: { c: C }) {
+  const off = c.specialty === 'offense' || c.specialty === 'two-way'
+  const def = c.specialty === 'defense' || c.specialty === 'two-way'
+  const all = [
+    { k: 'pts', v: num(c.ppg), l: 'points', key: off },
+    { k: 'ast', v: num(c.apg), l: 'assists', key: off },
+    { k: 'obpm', v: signed(c.obpm), l: 'offensive BPM', key: off },
+    { k: 'dbpm', v: signed(c.dbpm), l: 'defensive BPM', key: def },
+    { k: 'stl', v: num(c.spg), l: 'steals', key: def },
+    { k: 'blk', v: num(c.bpg), l: 'blocks', key: def },
+    { k: 'reb', v: num(c.rpg), l: 'rebounds', key: false },
+    { k: 'bpm', v: signed(c.bpm), l: 'BPM', key: false },
+    { k: 'min', v: num(c.mpg), l: 'minutes', key: false },
+    { k: 'sal', v: money(c.salary), l: 'salary', key: false },
+  ]
+  const shown = [...all.filter((s) => s.key), ...all.filter((s) => !s.key)]
+  return (
+    <div className="mt-6 grid grid-cols-3 gap-4 sm:grid-cols-5">
+      {shown.map((s) => <Stat key={s.k} size="md" value={s.v} label={s.l} tone={s.key ? 'accent' : undefined} />)}
+    </div>
+  )
+}
+
+const pctOf = (v: number | null, digits = 1) => (v == null ? null : `${num(v, digits)}%`)
+
+/** What his specialty looks like beyond the box score: shooting and creation for an attacker,
+ *  activity and rates for a defender; both for a two-way player. */
+function SpecialtyProfile({ c }: { c: C }) {
+  if (!c.specialty) return null
+  const off: [string, string | null, string][] = [
+    ['True shooting', c.ts_pct == null ? null : pct(c.ts_pct, 1), 'points per shot, free throws and threes included'],
+    ['Usage', pctOf(c.usg_pct), 'share of team plays he finishes while on court'],
+    ['3P', c.fg3_pct == null ? null : `${pct(c.fg3_pct, 1)} on ${num(c.fg3a_pg)}/g`, 'three-point percentage on attempts per game'],
+    ['Assist rate', pctOf(c.ast_pct), "share of teammates' baskets he assisted"],
+    ['Turnovers', num(c.tov_pg), 'per game'],
+  ]
+  const def: [string, string | null, string][] = [
+    ['Deflections', c.deflections_pg == null ? null : num(c.deflections_pg), 'per game'],
+    ['Contested shots', c.contests_pg == null ? null : num(c.contests_pg), 'per game'],
+    ['Steal rate', pctOf(c.stl_pct), 'share of opponent possessions he ends with a steal'],
+    ['Block rate', pctOf(c.blk_pct), "share of opponents' two-point tries he blocks"],
+    ['Def. rebound rate', pctOf(c.drb_pct), 'share of available defensive rebounds he grabs'],
+  ]
+  const groups = [
+    ...(c.specialty !== 'defense' ? [{ title: 'Attack', rows: off }] : []),
+    ...(c.specialty !== 'offense' ? [{ title: 'Defense', rows: def }] : []),
+  ]
+  return (
+    <div className={`mt-5 grid gap-3 ${groups.length > 1 ? 'lg:grid-cols-2' : ''}`}>
+      {groups.map((g) => (
+        <div key={g.title} className="rounded-xl border border-glass-edge/70 bg-glass/40 px-4 py-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">{g.title} profile</div>
+          <dl className={`mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm ${groups.length > 1 ? '' : 'lg:grid-cols-3'}`}>
+            {g.rows.filter(([, v]) => v != null).map(([k, v, t]) => (
+              <div key={k} className="flex items-baseline justify-between gap-2" title={t}>
+                <dt className="text-muted">{k}</dt>
+                <dd className="font-medium tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -233,7 +319,7 @@ function ContractPanel({ id }: { id: number }) {
           </div>
           {d.ratio != null && (
             <div className="mt-4">
-              <Stat value={num(d.ratio, 2)} label="value / pay (1 = paid exactly for his play)" />
+              <Stat value={num(d.ratio, 2)} label="value / pay ratio at the league-wide $ per win share: over 1.2 justified, under 0.8 overpaid" />
             </div>
           )}
           {d.seasons.length > 0 && (
@@ -277,33 +363,30 @@ function ContractPanel({ id }: { id: number }) {
   )
 }
 
-function DraftPanel({ id, pick, year }: { id: number; pick: number; year: number | null }) {
-  const q = useQuery({ queryKey: ['simulate', id], queryFn: () => api.simulatePlayer(id), retry: false })
+function ForecastPanel({ id }: { id: number }) {
+  const q = useQuery({ queryKey: ['forecast', id], queryFn: () => api.forecast(id), retry: false })
+  const f = q.data
+  const y3 = f?.years.filter((y) => y.bpm)[2] ?? f?.years.filter((y) => y.bpm).at(-1)
   return (
     <Section
-      title="Draft scenario"
-      note={`What players picked around #${pick}${year ? ` (he went in ${year})` : ''} usually became.`}
+      title="Next five seasons"
+      note="From players who looked like him at the same age."
       action={<Link to={`/simulator?player=${id}`} className="text-sm text-ball hover:underline">Open in simulator</Link>}
     >
       {q.isLoading && <Loading />}
-      {q.isError && <p className="text-sm text-muted">Not enough similar draftees to simulate.</p>}
-      {q.data && (
+      {q.isError && <p className="text-sm text-muted">No recent seasons to forecast from.</p>}
+      {f && f.years.length === 0 && <p className="text-sm text-muted">No forecast past age 40: too few players last that long.</p>}
+      {f && f.years.length > 0 && (
         <>
-          <Verdict ok={q.data.verdict === 'TAKE'}>{q.data.verdict === 'TAKE' ? 'Worth the pick' : 'Risky pick'}</Verdict>
-          <SimFanChart years={q.data.years} height={200} />
-          <p className="mt-2 text-xs text-muted">
-            Line: typical BPM. Band: 10th to 90th percentile of {q.data.analogs.length} similar draftees.
-          </p>
+          <ForecastFanChart now={f.current.bpm} nowLabel="Now" years={f.years} height={200} />
+          {y3 && (
+            <p className="mt-2 text-xs text-muted">
+              In {seasonStr(y3.season)}: {pct(y3.p_in_league)} chance he still plays; typical BPM {signed(y3.bpm?.[1])}
+              {forecastStats(f).map((s) => `, ${s.short} ${s.signed ? signed(y3[s.key]?.[1]) : num(y3[s.key]?.[1], s.digits)}`).join('')}.
+            </p>
+          )}
         </>
       )}
-    </Section>
-  )
-}
-
-function UndraftedPanel() {
-  return (
-    <Section title="Draft scenario" note="He was not drafted, so there is no draft slot to compare with.">
-      <Link to="/simulator?mode=prospect" className="text-sm text-ball hover:underline">Simulate a draft prospect instead</Link>
     </Section>
   )
 }

@@ -10,7 +10,8 @@ import type {
   SearchParams,
   SearchResult,
   SimilarResult,
-  SimulateResult,
+  ForecastResult,
+  PickResult,
 } from './types'
 
 // Dev: '/api' is proxied to uvicorn by vite.config.ts. Production: set VITE_API_URL to the API URL (the Render service).
@@ -58,9 +59,8 @@ export const api = {
   similar: (id: number, k = 5, cheaper = false) => request<SimilarResult>(`/similar/${id}${query({ k, cheaper })}`),
   potential: (id: number) => request<PotentialResult>(`/potential/${id}`),
   salary: (id: number) => request<SalaryResult>(`/salary/${id}`),
-  simulate: (draftPick: number, age: number) =>
-    request<SimulateResult>(`/simulate${query({ draft_pick: draftPick, age })}`),
-  simulatePlayer: (id: number) => request<SimulateResult>(`/simulate/${id}`),
+  forecast: (id: number) => request<ForecastResult>(`/forecast/${id}`),
+  pick: (pick: number) => request<PickResult>(`/pick/${pick}`),
   contract: (id: number, contractId?: string) =>
     request<ContractResult>(`/contract/${id}${query({ contract_id: contractId })}`),
   ask: (question: string, sessionId: string) =>

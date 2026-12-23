@@ -31,15 +31,20 @@ Intents:
 - search: find/rank players by filters (position, age, salary, archetype). "best", "undervalued", "cheap young guards".
 - similar: players with a similar playing style to one player ("like X", "replacement for X", "cheaper version of X").
 - potential: how good a player will be in two seasons, will he become a starter.
-- salary: what a player should be paid, is he overpaid/underpaid now.
-- simulate: a draft prospect or rookie: career scenarios, should we draft/take him; needs player or draft_pick.
+- salary: what a player should be paid NOW (this season), is he overpaid/underpaid.
+- simulate: a player's next five seasons (career forecast: will he still play, his stats, his salary), or what to
+  expect from a draft pick ("is the 20th pick worth it", "should we take a 19-year-old at 3"); needs player or draft_pick.
+  Any question about a player's seasons beyond the next two ("next 5 years", "in 3 seasons", "rest of his career",
+  "long term", "how will he age") is simulate, also when it asks about his salary or a single stat.
 - contract: did a player justify his contract (past/current deal).
 - explain: why the model predicts something for a player (model: potential or salary).
 Rules: position is G, F or C (guard, forward, center; "big" = C, "wing" = F). Salaries in millions of USD
 ("$15M" -> 15); salary bounds are the amounts as written ("more than $30M" -> salary_min_musd 30,
 "between $5M and $20M" -> 5 and 20). "under 25" (age) -> age_max 24; "over 30" -> age_min 31.
 archetype is one of: {", ".join(ARCHETYPES)} (copy the name exactly; "stretch bigs" -> "Stretch big"). rank_by for search: value (default),
-potential, bpm, salary (cheapest first), fair_gap (most underpaid first). Copy player names as written.
+potential, bpm, salary (cheapest first), fair_gap (most underpaid first), defense (best defenders first:
+"defensive player", "stopper", "rim protector", "lockdown defender"), offense (best attackers first:
+"offensive player", "scorer", "shooter", "playmaker"). Copy player names as written.
 Unknown or unmentioned fields are null. Output JSON only.
 Examples:
 Q: Who are the most undervalued guards under 25 earning less than $15M?
@@ -50,6 +55,8 @@ Q: Will Amen Thompson become a starter?
 {{"intent":"potential","player":"Amen Thompson"}}
 Q: Should we take a 19-year-old with the 3rd pick?
 {{"intent":"simulate","draft_pick":3,"rookie_age":19}}
+Q: What will Jalen Williams be paid over the next 5 years?
+{{"intent":"simulate","player":"Jalen Williams"}}
 Q: Was Tobias Harris worth his 2019 contract?
 {{"intent":"contract","player":"Tobias Harris","contract_season":2019}}
 Q: Why is Wembanyama's fair salary so high?

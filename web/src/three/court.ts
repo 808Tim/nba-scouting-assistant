@@ -1,5 +1,5 @@
 // Procedural textures and geometry for the hero court. Units are metres, NBA dimensions.
-// Origin: rim centre projected on the floor; +z runs from the basket towards half court.
+// Origin: rim center projected on the floor; +z runs from the basket towards half court.
 import * as THREE from 'three'
 
 export const RIM_Y = 3.05
@@ -76,7 +76,7 @@ export function courtTexture(): THREE.CanvasTexture {
   line(6.7, BASELINE_Z, 6.7, cornerZ)
   const a = Math.atan2(cornerZ, 6.7)
   arc(7.24, a, Math.PI - a)
-  // Centre circle (half of it is on this half).
+  // Center circle (half of it is on this half).
   arc(1.8, Math.PI, 2 * Math.PI, BASELINE_Z + COURT_D)
 
   const tex = new THREE.CanvasTexture(c)

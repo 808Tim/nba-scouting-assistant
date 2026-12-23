@@ -4,7 +4,7 @@ import { signed, words } from '../../lib/format'
 type Unit = 'bpm' | 'share'
 
 /** SHAP contributions as a diverging bar chart: up = raises the prediction, down = lowers it.
- *  Every bar carries its signed value as text, so colour is never the only cue. */
+ *  Every bar carries its signed value as text, so color is never the only cue. */
 export default function DriverBars({ drivers, unit, title }: { drivers: Driver[]; unit: Unit; title?: string }) {
   if (!drivers.length) return null
   const max = Math.max(...drivers.map((d) => Math.abs(d.phi)), 1e-9)

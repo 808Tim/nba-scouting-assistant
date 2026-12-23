@@ -20,7 +20,26 @@ export interface Card {
   ws: number | null
   salary: number | null
   salary_share: number | null
+  obpm: number | null
+  dbpm: number | null // defensive box plus-minus
+  spg: number | null // steals per game
+  bpg: number | null // blocks per game
+  deflections_pg: number | null
+  contests_pg: number | null
+  // specialty profile (rates as shares, usg/ast/stl/blk/drb in percent as Basketball Reference gives them)
+  ts_pct: number | null
+  usg_pct: number | null
+  fg3_pct: number | null
+  fg3a_pg: number | null
+  ast_pct: number | null
+  tov_pg: number | null
+  stl_pct: number | null
+  blk_pct: number | null
+  drb_pct: number | null
+  specialty: Specialty | null // what he is good at against the league; null when neither end stands out
 }
+
+export type Specialty = 'offense' | 'defense' | 'two-way'
 
 export interface Driver {
   group: string
@@ -69,7 +88,7 @@ export interface SearchRow extends Card {
   archetype: string | null
 }
 
-export type SortKey = 'value' | 'potential' | 'bpm' | 'salary' | 'fair_gap'
+export type SortKey = 'value' | 'potential' | 'bpm' | 'salary' | 'fair_gap' | 'defense' | 'offense'
 
 export interface SearchResult {
   season: number
@@ -115,22 +134,88 @@ export interface SalaryResult {
   drivers: Driver[]
 }
 
-export interface SimYear {
+/** Low, typical and high value: 10th, 50th and 90th percentile. */
+export type Triple = [number, number, number]
+
+export type Role = 'offensive' | 'defensive'
+
+/** Role stats a forecast reports (per game, except the BPM ones). */
+export type RoleStat = 'pts' | 'reb' | 'ast' | 'dbpm' | 'blk' | 'stl'
+
+export interface ForecastYear {
+  // stats are null in a year when too few comparable players still had a regular role (flag few_survivors)
   year: number
-  bpm_p10: number
-  bpm_p50: number
-  bpm_p90: number
-  min_p50: number
-  salary_share_p50: number | null
-  fair_usd: number | null
+  season: number
+  age: number
+  p_in_league: number
+  n_survivors: number
+  bpm: Triple | null // if he keeps a regular role (250+ minutes)
+  bpm_rule: Triple // out of the league or under 250 minutes counts as -2
+  mpg: Triple | null
+  pts: Triple | null
+  reb: Triple | null
+  ast: Triple | null
+  dbpm: Triple | null
+  blk: Triple | null
+  stl: Triple | null
+  salary_usd: Triple | null // fair salary for that season's forecast play, at today's cap
 }
 
-export interface SimulateResult {
-  years: SimYear[]
-  value_per_dollar: number | null
-  share_below_repl_y3: number
-  verdict: 'TAKE' | "DON'T TAKE"
-  analogs: { bref_id: string; draft_year: number; name: string | null }[]
+export interface ForecastResult {
+  player_id: number
+  name: string | null
+  as_of: number
+  age_now: number
+  role: Role
+  specialty: Specialty | null // his page's specialty: decides the stats shown (two-way: both)
+  current: Record<RoleStat | 'bpm' | 'mpg' | 'obpm' | 'g' | 'mp', number> & {
+    archetype: string | null
+    salary_usd: number | null
+    salary_share: number | null
+    seasons: number[]
+  }
+  years: ForecastYear[]
+  analogs: { bref_id: string; name: string | null; season: number; age: number; sim: number }[]
+  flags: string[]
+}
+
+export interface PickResult {
+  pick: number
+  n_peers: number
+  n_never_played: number
+  cohorts: [number, number]
+  p_in_league_y3: number
+  p_rotation: number
+  p_starter: number
+  bpm_y3: Triple
+  salary_share_y4_5: Triple | null
+  salary_usd_y4_5: Triple | null // the shares at today's cap
+  salary_cohorts: [number, number] | null
+  flags: string[]
+  years: PickYear[]
+}
+
+/** Players drafted near a pick, one season of their careers (year 1 = the rookie season). */
+export interface PickYear {
+  year: number
+  n_peers: number
+  cohorts: [number, number]
+  p_in_league: number
+  p_rotation: number
+  p_starter: number
+  bpm: Triple | null // those with 250+ minutes that season (a regular role), as in the career forecast
+  bpm_rule: Triple // everyone: out of the league or under 250 minutes counts as -2
+  n_regular: number
+  // box stats: over those who played that season
+  mpg: Triple | null
+  pts: Triple | null
+  reb: Triple | null
+  ast: Triple | null
+  stl: Triple | null
+  blk: Triple | null
+  n_salary_peers: number
+  salary_share: Triple | null // everyone (no NBA salary = 0), drafts with cap data
+  salary_usd: Triple | null // at today's cap
 }
 
 export interface ContractResult {
