@@ -45,6 +45,25 @@ def test_search_filters_and_sort():
     assert vis == sorted(vis, reverse=True)
 
 
+@pytest.mark.parametrize("sort, key", [("defense", "dbpm"), ("offense", "obpm")])
+def test_search_defense_offense_sort(sort, key):
+    ps = client.get("/search", params={"sort": sort, "limit": 10}).json()["players"]
+    assert len(ps) == 10 and all(p["mpg"] >= 15 for p in ps)
+    v = [p[key] for p in ps]
+    assert v == sorted(v, reverse=True)
+    assert all(p["specialty"] in ("offense", "defense", "two-way", None) for p in ps)
+
+
+def test_specialty():
+    from src.api.store import specialty
+    assert specialty(5.9, 2.4) == "two-way"     # Jokic: both sides strong and close
+    assert specialty(12.4, 1.4) == "offense"    # Curry: decent defence, but the attack is far ahead
+    assert specialty(7.7, 7.8) == "two-way"     # Conley: DBPM spreads less, so +7.8 is far rarer, still two-way
+    assert specialty(-1.9, 2.1) == "defense"    # Gobert
+    assert specialty(-3.0, -1.0) is None        # nothing stands out
+    assert specialty(None, 1.0) is None
+
+
 def test_similar(pid):
     r = client.get(f"/similar/{pid}", params={"k": 3}).json()
     assert len(r["similar"]) == 3 and "archetype" in r["archetype"]
@@ -78,6 +97,10 @@ def test_forecast(pid):
     assert [y["year"] for y in r["years"]] == [1, 2, 3, 4, 5]
     assert all(0 <= y["p_in_league"] <= 1 and y["bpm"][0] <= y["bpm"][1] <= y["bpm"][2] for y in r["years"])
     assert all(y["age"] <= 40 for y in r["years"])
+    # salary per season from the forecast play, not held flat
+    usd = [y["salary_usd"] for y in r["years"]]
+    assert all(u[0] <= u[1] <= u[2] for u in usd) and "salary_flat" not in r["flags"]
+    assert len({round(u[1]) for u in usd}) > 1 or "salary_from_production" in r["flags"]
 
 
 def test_forecast_stops_at_age_40():
@@ -91,6 +114,10 @@ def test_pick():
     r = client.get("/pick/20").json()
     assert all(0 <= r[k] <= r["p_in_league_y3"] <= 1 for k in ("p_rotation", "p_starter")) and r["n_peers"] > 30
     assert client.get("/pick/0").status_code == 422 and client.get("/pick/61").status_code == 422
+    ys = r["years"]
+    assert [y["year"] for y in ys] == [1, 2, 3, 4, 5]
+    assert abs(ys[2]["p_in_league"] - r["p_in_league_y3"]) < 1e-9  # year 3 matches role A's numbers
+    assert all(y["bpm"][0] <= y["bpm"][1] <= y["bpm"][2] and y["salary_usd"][1] > 0 for y in ys)
 
 
 def test_contract(pid):

@@ -21,7 +21,9 @@ _WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "sev
 INTENT_RULES = [  # first match wins, order matters
     ("explain", r"\bwhy\b|\bexplain|\breason|\bdrivers?\b|what (?:drives|makes)"),
     ("simulate", r"\bdraft|\bprospect|\brookie|\bsimulat|\bpick\b|\bshould (?:we|i) (?:take|pick|draft)"
-                 r"|\bcareer\b|\bforecast|\bscenarios?\b|next (?:five|5|three|3|few) (?:years|seasons)|in (?:five|5) years"),
+                 r"|\bcareer\b|\bforecast|\bscenarios?\b|\blong[- ]term\b|\bhow will he age"
+                 r"|(?:next|coming|following) (?:(?:three|four|five|six|seven|eight|nine|ten|few|several|[3-9]|10) )?(?:years|seasons)"
+                 r"|in (?:three|four|five|[3-9]|10) (?:years|seasons)|(?:years|seasons) (?:3|three) to"),
     ("contract", r"\bcontract|\bjustif|\bdeal\b|\bworth (?:the|his) (?:money|deal)|\bextension"),
     ("similar", r"\bsimilar|\blike\b|\bcomparable|\bcomps?\b|\breplacement for|\balternatives? to"),
     ("salary", r"\bfair (?:salary|pay|price)|\bworth\b|\boverpaid|\bunderpaid|\bdeserve|\bhow much should|\bsalary of\b|\bpaid\b"),
@@ -36,7 +38,7 @@ def _norm(s: str) -> str:
 
 @lru_cache(maxsize=None)
 def _names() -> tuple[dict[str, str], dict[str, str]]:
-    """normalised full name -> name, and unique last name -> name (recent players only)."""
+    """normalized full name -> name, and unique last name -> name (recent players only)."""
     p = data.players()
     full = {_norm(n): n for n in p["name"]}
     recent = p[p["last_season"] >= LIVE_SEASON - 3]
@@ -110,7 +112,11 @@ def parse_dict(question: str) -> dict:
         out["k" if intent == "similar" else "limit"] = min(n, 20 if intent == "similar" else 25)
 
     if intent == "search":
-        if re.search(r"undervalued|underpaid|bargain|best value for|cheap.*good", q):
+        if re.search(r"defen[cs]|defender|stopper|rim protect|lockdown|perimeter d\b|\bdbpm\b", q):
+            out["rank_by"] = "defense"
+        elif re.search(r"offen[cs]|scorer|scoring|bucket|shooter|playmak|\bobpm\b", q):
+            out["rank_by"] = "offense"
+        elif re.search(r"undervalued|underpaid|bargain|best value for|cheap.*good", q):
             out["rank_by"] = "fair_gap"
         elif re.search(r"potential|upside|prospects?|young talent|future", q):
             out["rank_by"] = "potential"

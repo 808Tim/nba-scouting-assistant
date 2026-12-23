@@ -7,7 +7,7 @@ export type Person = { name: string; id: number | null }
 
 type Tone = 'good' | 'bad'
 
-// Verdict words, coloured by what they mean for the team asking. Longest phrases first, so
+// Verdict words, colored by what they mean for the team asking. Longest phrases first, so
 // "DON'T TAKE" wins over "TAKE" and "not justified" over "justified".
 const VERDICTS: [string, Tone][] = [
   ["don['’]t take", 'bad'],
@@ -28,7 +28,7 @@ const VERDICT_RX = VERDICTS.map(([p]) => p).join('|')
 const toneOf = (word: string): Tone => VERDICTS.find(([p]) => new RegExp(`^(?:${p})$`, 'i').test(word))![1]
 
 /** The answer with every checked number marked (hover: the fact it came from, which is how the
- *  verifier becomes visible), players' names bold and linked, and verdict words coloured. */
+ *  verifier becomes visible), players' names bold and linked, and verdict words colored. */
 export default function AnswerText({ text, facts, people = [] }: { text: string; facts: Fact[]; people?: Person[] }) {
   const body = text
     .split('\n')

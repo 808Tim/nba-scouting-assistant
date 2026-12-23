@@ -115,7 +115,7 @@ export default function ComparePage() {
   )
 }
 
-/** The broadcast face-off: two halves in team colours, the metric count in the middle. */
+/** The broadcast face-off: two halves in team colors, the metric count in the middle. */
 function FaceOff({ a, b, loadingA, loadingB, onPick }: {
   a: Side
   b: Side
@@ -158,7 +158,7 @@ function Half({ side, color, series, loading, onPick, align }: {
   const light = useTheme() === 'light'
   return (
     <div className={`relative flex min-h-[360px] min-w-0 flex-col sm:min-h-[440px] ${right ? 'items-end text-right' : ''}`}>
-      {/* team colour rising from the outer bottom corner, plus faint broadcast scan lines */}
+      {/* team color rising from the outer bottom corner, plus faint broadcast scan lines */}
       <div
         className="absolute inset-0 transition-[background] duration-700"
         style={{
@@ -211,7 +211,7 @@ function Half({ side, color, series, loading, onPick, align }: {
               <span>{p.current.team}</span>
               <span className="text-muted">{p.position}, {age(p.current.age)}</span>
             </div>
-            {/* the colour this player has in the bars and the chart below */}
+            {/* the color this player has in the bars and the chart below */}
             <div className={`mt-3 h-1 w-16 rounded-full ${right ? 'ml-auto' : ''}`} style={{ background: series }} />
           </>
         ) : (
@@ -252,7 +252,7 @@ function Scoreboard({ a, b, total }: { a: number | null; b: number | null; total
   )
 }
 
-/** Empty slot: head and shoulders as one thin outline in this side's colour. Drawn on the
+/** Empty slot: head and shoulders as one thin outline in this side's color. Drawn on the
  *  headshot's own canvas (1040x760), so it stands exactly where a photo will. */
 function Silhouette({ color }: { color: string }) {
   return (

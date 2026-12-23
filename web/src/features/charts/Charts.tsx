@@ -1,6 +1,6 @@
 // Charts shared by the Player, Compare and Draft screens (recharts).
 // Rules (dataviz skill): one axis per chart, 2px lines, recessive grid, hover tooltip on every chart,
-// legend + direct labels when there are two series, text in text colours.
+// legend + direct labels when there are two series, text in text colors.
 import { useId } from 'react'
 import {
   Area,
@@ -18,7 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { Card, ForecastYear } from '../../api/types'
+import type { Card, ForecastYear, Triple } from '../../api/types'
 import { ChartTooltip } from '../../components/ui'
 import { SERIES, axis } from '../../lib/chartTheme'
 import { useTheme } from '../../lib/theme'
@@ -181,34 +181,70 @@ export function ForecastFanChart({ now, nowLabel, years, height = 280 }: {
   years: ForecastYear[]
   height?: number
 }) {
+  return (
+    <FanChart
+      now={now}
+      nowLabel={nowLabel}
+      nowName="His BPM now"
+      points={years.filter((y) => y.bpm).map((y) => ({ label: seasonStr(y.season), t: y.bpm!, age: y.age, p: y.p_in_league }))}
+      fmt={(v) => signed(v)}
+      axisFmt={(v) => signed(v, 0)}
+      refY={REPLACEMENT_BPM}
+      refLabel="replacement level"
+      height={height}
+    />
+  )
+}
+
+export type FanPoint = { label: string; t: Triple; age?: number | null; p?: number | null }
+
+/**
+ * A forecast over seasons: the typical path (line) inside a band from the bad case (10th percentile)
+ * to the best case (90th), starting from where the player is now (a dot), if `now` is given.
+ */
+export function FanChart({ now, nowLabel = 'Now', nowName = 'Now', points, fmt, axisFmt, refY, refLabel, pName = 'Chance to still play', height = 280 }: {
+  now?: number | null
+  nowLabel?: string
+  nowName?: string
+  points: FanPoint[]
+  fmt: (v: number) => string
+  axisFmt: (v: number) => string
+  refY?: number
+  refLabel?: string
+  pName?: string
+  height?: number
+}) {
+  const head = now == null ? [] : [{ label: nowLabel, now, mid: now, band: [now, now] as [number, number], age: null as number | null, p: null as number | null, lo: null as number | null, hi: null as number | null }]
   const data = [
-    { label: nowLabel, now, mid: now, band: [now, now] as [number, number], age: null as number | null, p: null as number | null, lo: null as number | null, hi: null as number | null },
-    ...years.map((y) => ({ label: seasonStr(y.season), now: null, mid: y.bpm[1], band: [y.bpm[0], y.bpm[2]] as [number, number], age: y.age, p: y.p_in_league, lo: y.bpm[0], hi: y.bpm[2] })),
+    ...head,
+    ...points.map((y) => ({ label: y.label, now: null, mid: y.t[1], band: [y.t[0], y.t[2]] as [number, number], age: y.age ?? null, p: y.p ?? null, lo: y.t[0], hi: y.t[2] })),
   ]
   const ids = useIds('band')
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={data} margin={{ top: 22, right: 24, bottom: 0, left: -12 }}>
+      <ComposedChart data={data} margin={{ top: 22, right: 24, bottom: 0, left: -4 }}>
         <defs>
           <Fade id={ids.band} color={SERIES[0]} top={0.3} bottom={0.06} />
         </defs>
         {grid}
         <XAxis dataKey="label" {...axis} />
-        <YAxis {...axis} axisLine={false} tickFormatter={(v: number) => signed(v, 0)} />
-        <ReferenceLine y={REPLACEMENT_BPM} stroke="var(--color-muted)" strokeDasharray="4 4" label={{ value: 'replacement level', fill: 'var(--color-muted)', fontSize: 11, position: 'insideBottomRight' }} />
+        <YAxis {...axis} axisLine={false} tickFormatter={axisFmt} />
+        {refY != null && (
+          <ReferenceLine y={refY} stroke="var(--color-muted)" strokeDasharray="4 4" label={{ value: refLabel, fill: 'var(--color-muted)', fontSize: 11, position: 'insideBottomRight' }} />
+        )}
         <Tooltip
           cursor={lineCursor}
           content={
             <ChartTooltip
               rows={(p) =>
                 p.now != null
-                  ? [{ name: 'His BPM now', value: signed(p.now as number), color: 'var(--color-ink)' }]
+                  ? [{ name: nowName, value: fmt(p.now as number), color: 'var(--color-ink)' }]
                   : [
-                      { name: 'Age', value: num(p.age as number, 0) },
-                      { name: 'Chance to still play', value: pct(p.p as number) },
-                      { name: 'Best case (90th pct)', value: signed(p.hi as number) },
-                      { name: 'Typical (median)', value: signed(p.mid as number), color: SERIES[0] },
-                      { name: 'Bad case (10th pct)', value: signed(p.lo as number) },
+                      ...(p.age != null ? [{ name: 'Age', value: num(p.age as number, 0) }] : []),
+                      ...(p.p != null ? [{ name: pName, value: pct(p.p as number) }] : []),
+                      { name: 'Best case (90th pct)', value: fmt(p.hi as number) },
+                      { name: 'Typical (median)', value: fmt(p.mid as number), color: SERIES[0] },
+                      { name: 'Bad case (10th pct)', value: fmt(p.lo as number) },
                     ]
               }
             />
@@ -223,10 +259,10 @@ export function ForecastFanChart({ now, nowLabel, years, height = 280 }: {
           strokeWidth={2}
           dot={{ r: 3.5, fill: SERIES[0], stroke: 'var(--color-glass)', strokeWidth: 2 }}
           activeDot={{ r: 6, fill: SERIES[0], stroke: 'var(--color-arena)', strokeWidth: 3 }}
-          label={lastValue(data.length, (v) => signed(v))}
+          label={lastValue(data.length, (v) => fmt(v))}
           isAnimationActive={false}
         />
-        <Line dataKey="now" stroke="none" dot={{ r: 5.5, fill: 'var(--color-ink)', stroke: 'var(--color-arena)', strokeWidth: 2 }} activeDot={false} isAnimationActive={false} />
+        {now != null && <Line dataKey="now" stroke="none" dot={{ r: 5.5, fill: 'var(--color-ink)', stroke: 'var(--color-arena)', strokeWidth: 2 }} activeDot={false} isAnimationActive={false} />}
       </ComposedChart>
     </ResponsiveContainer>
   )
@@ -247,7 +283,7 @@ export function CompareByAgeChart({ a, b }: { a: { name: string; career: Card[] 
   const data = [...byAge.values()].sort((x, y) => x.age - y.age)
   const lastA = [...data].reverse().find((d) => d.a != null)
   const lastB = [...data].reverse().find((d) => d.b != null)
-  // Direct label at the last point of each line: the surname, next to a swatch of its colour.
+  // Direct label at the last point of each line: the surname, next to a swatch of its color.
   const endLabel = (name: string, color: string, at?: { age: number }) => (props: { x?: number | string; y?: number | string; index?: number }) =>
     at && data[props.index ?? -1]?.age === at.age ? (
       <text x={Number(props.x ?? 0) + 8} y={Number(props.y ?? 0) + 4} fill="var(--color-ink)" fontSize={12}>

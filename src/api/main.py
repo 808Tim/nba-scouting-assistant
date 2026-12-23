@@ -75,9 +75,11 @@ def search(position: Literal["G", "F", "C"] | None = None,
            salary_min: float | None = Query(None, ge=0, description="USD"),
            salary_max: float | None = Query(None, ge=0, description="USD"),
            archetype: str | None = None,
-           sort: Literal["value", "potential", "bpm", "salary", "fair_gap"] = "value",
+           sort: Literal["value", "potential", "bpm", "salary", "fair_gap", "defense", "offense"] = "value",
            limit: int = Query(10, ge=1, le=600), season: int | None = None) -> dict:
-    """Ranked shortlist with value index (M4), potential (M2) and fair salary (M3)."""
+    """Ranked shortlist with value index (M4), potential (M2) and fair salary (M3).
+    sort=defense / offense ranks by defensive / offensive box plus-minus among regular players
+    (15+ minutes, 30%+ of games)."""
     return store.search(position, age_min, age_max, salary_min, salary_max, archetype, sort, limit, season)
 
 

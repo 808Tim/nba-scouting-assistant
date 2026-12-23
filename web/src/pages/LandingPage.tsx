@@ -44,8 +44,14 @@ export default function LandingPage() {
         {/* under the canvas while it loads, and instead of it if WebGL fails */}
         <div className="h-full bg-[radial-gradient(ellipse_at_70%_30%,color-mix(in_oklab,var(--color-ball)_22%,var(--color-arena))_0%,var(--color-arena)_65%)]" />
         <PersistentCourt cue={IDLE} view={leaving ? 'mid' : 'far'} still={!!reduced} />
-        {/* darkens the left side, where the text sits, and the bottom, where the cards scroll in */}
-        <div
+      </div>
+      {/* darkens the left side, where the text sits, and the bottom, where the cards scroll in;
+          z-index 1, like the copy below: both stay over the court while it flies back from Ask */}
+      <div className="pointer-events-none fixed inset-0 z-[1]" aria-hidden>
+        <motion.div
+          initial={reduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.6 }}
           className="pointer-events-none absolute inset-0"
           style={{
             background:
@@ -55,7 +61,8 @@ export default function LandingPage() {
       </div>
 
       <motion.div
-        className="relative"
+        className="relative z-[2]"
+        initial={reduced ? false : { opacity: 0, y: 12 }}
         animate={leaving ? { opacity: 0, y: -24, filter: 'blur(6px)' } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
         transition={{ duration: 0.55, ease: [0.4, 0, 0.2, 1] }}
       >

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import type { SearchParams, SearchRow } from '../api/types'
 import PlayerAvatar from '../components/PlayerAvatar'
+import SpecialtyBadge from '../components/SpecialtyBadge'
 import TeamLogo from '../components/TeamLogo'
 import Dropdown from '../components/Dropdown'
 import { ErrorNote, Loading } from '../components/ui'
@@ -25,6 +26,10 @@ const COLS: Col[] = [
   { key: 'rpg', label: 'REB', title: 'Rebounds per game', get: (r) => r.rpg, show: (r) => num(r.rpg) },
   { key: 'apg', label: 'AST', title: 'Assists per game', get: (r) => r.apg, show: (r) => num(r.apg) },
   { key: 'bpm', label: 'BPM', title: 'Box plus-minus this season', get: (r) => r.bpm, show: (r) => signed(r.bpm) },
+  { key: 'obpm', label: 'OBPM', title: 'Offensive box plus-minus this season', get: (r) => r.obpm, show: (r) => signed(r.obpm) },
+  { key: 'dbpm', label: 'DBPM', title: 'Defensive box plus-minus this season', get: (r) => r.dbpm, show: (r) => signed(r.dbpm) },
+  { key: 'spg', label: 'STL', title: 'Steals per game', get: (r) => r.spg, show: (r) => num(r.spg) },
+  { key: 'bpg', label: 'BLK', title: 'Blocks per game', get: (r) => r.bpg, show: (r) => num(r.bpg) },
   { key: 'bpm_t2', label: 'BPM +2', title: 'Predicted BPM in two seasons', get: (r) => r.bpm_t2, show: (r) => signed(r.bpm_t2) },
   { key: 'p_starter', label: 'Starter', title: 'Chance to be a starter in two seasons', get: (r) => r.p_starter, show: (r) => pct(r.p_starter) },
   { key: 'fair_usd', label: 'Fair pay', title: 'Fair salary from the model, at this season’s cap', get: (r) => r.fair_usd, show: (r) => money(r.fair_usd) },
@@ -196,7 +201,10 @@ export default function PlayersPage() {
                         >
                           <PlayerAvatar id={r.player_id} name={r.name} size={34} />
                           <span className="min-w-0">
-                            <span className="block truncate font-medium">{r.name}</span>
+                            <span className="flex items-center gap-2">
+                              <span className="truncate font-medium">{r.name}</span>
+                              <SpecialtyBadge s={r.specialty} />
+                            </span>
                             <span className="flex items-center gap-1.5 text-xs text-muted">
                               <TeamLogo teamId={r.team_id} team={r.team} size={13} />
                               {[r.team, r.position].filter(Boolean).join(', ')}

@@ -3,14 +3,15 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { ForecastResult, PickResult, PlayerProfile, Triple } from '../api/types'
+import type { ForecastResult, PickResult, PickYear, PlayerProfile, Triple } from '../api/types'
 import PlayerAvatar from '../components/PlayerAvatar'
 import { PlayerPicker } from '../components/PlayerSearch'
 import TeamLogo from '../components/TeamLogo'
 import { ErrorNote, Loading, Section, Stat } from '../components/ui'
-import { ForecastFanChart } from '../features/charts/Charts'
+import { FanChart, ForecastFanChart } from '../features/charts/Charts'
 import { age, money, num, pct, seasonStr, signed } from '../lib/format'
-import { ROLE_STATS } from '../lib/roles'
+import { forecastStats } from '../lib/roles'
+import SpecialtyBadge from '../components/SpecialtyBadge'
 
 const DEFAULT_PLAYER = 1642843 // Cooper Flagg: a rookie, the whole forecast is ahead of him
 const MAX_AGE = 40
@@ -43,7 +44,7 @@ export default function SimulatorPage() {
           <p className="mt-2 max-w-prose text-muted">
             {mode === 'player'
               ? 'His next five seasons: will he still play, how good he is likely to be, and his numbers for the role he plays. Built from what players who looked like him at the same age went on to do.'
-              : 'What players drafted near a pick usually became by their third season, from every draft since 2000.'}
+              : 'What players drafted near a pick usually became in their first five seasons, from every draft since 2000.'}
           </p>
         </div>
         <div role="tablist" aria-label="What to simulate" className="glass flex rounded-chip p-1">
@@ -113,6 +114,21 @@ function PlayerMode({ id, onPick }: { id: number; onPick: (id: number) => void }
               )}
             </Section>
             {stage >= 2 && <StillPlaying f={f} />}
+            {stage >= 2 && f.years.some((y) => y.salary_usd) && (
+              <Section
+                title="Fair salary, next five seasons"
+                note="What the salary model pays for the play forecast in each season, at today's cap: his fair salary now, moved by how the forecast minutes and box plus-minus compare with now."
+              >
+                <FanChart
+                  now={f.current.salary_usd}
+                  nowName="Fair salary now"
+                  points={f.years.filter((y) => y.salary_usd).map((y) => ({ label: seasonStr(y.season), t: y.salary_usd!, age: y.age, p: y.p_in_league }))}
+                  fmt={(v) => money(v)}
+                  axisFmt={usdAxis}
+                  height={240}
+                />
+              </Section>
+            )}
             {stage >= 3 && (
               <>
                 <YearTable f={f} />
@@ -148,12 +164,16 @@ function PlayerCard({ p }: { p: PlayerProfile }) {
 }
 
 function NowCard({ f }: { f: ForecastResult }) {
-  const stats = ROLE_STATS[f.role]
+  const stats = forecastStats(f)
   return (
     <div className="space-y-4 border-t border-fg/10 pt-5">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {f.current.archetype && <span className="glass rounded-chip px-3 py-1">{f.current.archetype}</span>}
-        <span className="glass rounded-chip px-3 py-1 text-muted">{f.role === 'defensive' ? 'Defensive role' : 'Offensive role'}</span>
+        {f.specialty ? (
+          <SpecialtyBadge s={f.specialty} className="px-3 py-1 text-xs" />
+        ) : (
+          <span className="glass rounded-chip px-3 py-1 text-muted">{f.role === 'defensive' ? 'Defensive role' : 'Offensive role'}</span>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-4">
         <Stat size="md" value={signed(f.current.bpm)} label="box plus-minus now" tone="accent" />
@@ -164,7 +184,6 @@ function NowCard({ f }: { f: ForecastResult }) {
       </div>
       <div className="border-t border-fg/10 pt-4">
         <Stat size="md" value={money(f.current.salary_usd)} label="fair salary now, at today's cap" />
-        <p className="mt-2 text-xs text-muted">The salary model prices one season, so the forecast holds this level flat.</p>
       </div>
     </div>
   )
@@ -205,7 +224,7 @@ const range = (t: Triple, digits = 1, sign = false) => {
 }
 
 function YearTable({ f }: { f: ForecastResult }) {
-  const stats = ROLE_STATS[f.role]
+  const stats = forecastStats(f)
   return (
     <Section title="Season by season" note="Typical value, with the bad to best case under it. Stats assume a regular role (250+ minutes).">
       <div className="overflow-x-auto">
@@ -218,6 +237,7 @@ function YearTable({ f }: { f: ForecastResult }) {
               <th className="pb-2 text-right font-normal">BPM</th>
               <th className="pb-2 text-right font-normal">MIN</th>
               {stats.map((s) => <th key={s.key} className="pb-2 text-right font-normal">{s.short}</th>)}
+              <th className="pb-2 text-right font-normal">Fair salary</th>
             </tr>
           </thead>
           <tbody>
@@ -229,6 +249,7 @@ function YearTable({ f }: { f: ForecastResult }) {
                 <Cell t={y.bpm} sign />
                 <Cell t={y.mpg} />
                 {stats.map((s) => <Cell key={s.key} t={y[s.key]} digits={s.digits} sign={s.signed} />)}
+                <MoneyCell t={y.salary_usd} />
               </tr>
             ))}
           </tbody>
@@ -238,7 +259,8 @@ function YearTable({ f }: { f: ForecastResult }) {
   )
 }
 
-function Cell({ t, digits = 1, sign = false }: { t: Triple; digits?: number; sign?: boolean }) {
+function Cell({ t, digits = 1, sign = false }: { t: Triple | null; digits?: number; sign?: boolean }) {
+  if (!t) return <td className="py-2 text-right text-muted" title="Too few comparable players still had a regular role">-</td>
   const r = range(t, digits, sign)
   return (
     <td className="py-2 text-right tabular-nums">
@@ -247,6 +269,18 @@ function Cell({ t, digits = 1, sign = false }: { t: Triple; digits?: number; sig
     </td>
   )
 }
+
+function MoneyCell({ t }: { t: Triple | null }) {
+  if (!t) return <td className="py-2 text-right text-muted">-</td>
+  return (
+    <td className="py-2 text-right tabular-nums">
+      <div className="font-semibold">{money(t[1])}</div>
+      <div className="text-[11px] text-muted">{money(t[0])} to {money(t[2])}</div>
+    </td>
+  )
+}
+
+const usdAxis = (v: number) => `$${Math.round(v / 1e6)}M`
 
 function Analogs({ f }: { f: ForecastResult }) {
   return (
@@ -337,6 +371,7 @@ function PickResultView({ d }: { d: PickResult }) {
           <Stat size="md" value={signed(hi)} label="best case (90th percentile)" />
         </div>
       </Section>
+      {d.years.length > 0 && <PickYears d={d} />}
       {sal && (
         <Section title="Salary in years 4 and 5" note="The contract after the rookie deal, at today's cap. Out of the league counts as no salary.">
           <div className="grid grid-cols-3 gap-4">
@@ -346,6 +381,81 @@ function PickResultView({ d }: { d: PickResult }) {
           </div>
         </Section>
       )}
+    </>
+  )
+}
+
+/** Players drafted near the pick, season by season: still playing, level, numbers and pay. */
+function PickYears({ d }: { d: PickResult }) {
+  const label = (y: PickYear) => `Year ${y.year}`
+  const sal = d.years.filter((y) => y.salary_usd)
+  const bpm = d.years.filter((y) => y.bpm)
+  return (
+    <>
+      <Section
+        title="Box plus-minus, first five seasons"
+        note="Of those who got a regular role (250+ minutes) that season: the line is the typical one, the band runs from a bad case (10th percentile) to a best case (90th). The chance to still be in the league is in the tooltip and the table."
+      >
+        <FanChart
+          points={bpm.map((y) => ({ label: label(y), t: y.bpm!, p: y.p_in_league }))}
+          pName="Still in the NBA"
+          fmt={(v) => signed(v)}
+          axisFmt={(v) => signed(v, 0)}
+          refY={-2}
+          refLabel="replacement level"
+          height={240}
+        />
+      </Section>
+      {sal.length > 0 && (
+        <Section
+          title="Salary, first five seasons"
+          note="Each season's salary as a share of that season's cap, at today's cap. Years 1-4 are mostly the rookie scale; out of the league counts as no salary."
+        >
+          <FanChart
+            points={sal.map((y) => ({ label: label(y), t: y.salary_usd!, p: y.p_in_league }))}
+            pName="Still in the NBA"
+            fmt={(v) => money(v)}
+            axisFmt={usdAxis}
+            height={240}
+          />
+        </Section>
+      )}
+      <Section title="Season by season" note="Typical value, with the bad to best case under it. BPM is for those with a regular role (250+ minutes); the box stats for those who played that season; salary for everyone (out of the league counts as no salary).">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr className="text-xs text-muted">
+                <th className="pb-2 text-left font-normal">Season</th>
+                <th className="pb-2 text-right font-normal">In the NBA</th>
+                <th className="pb-2 text-right font-normal">Starters</th>
+                <th className="pb-2 text-right font-normal">BPM</th>
+                <th className="pb-2 text-right font-normal">MIN</th>
+                <th className="pb-2 text-right font-normal">PTS</th>
+                <th className="pb-2 text-right font-normal">REB</th>
+                <th className="pb-2 text-right font-normal">AST</th>
+                <th className="pb-2 text-right font-normal">STL</th>
+                <th className="pb-2 text-right font-normal">BLK</th>
+                <th className="pb-2 text-right font-normal">Salary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.years.map((y) => (
+                <tr key={y.year} className="border-t border-fg/8 align-top">
+                  <td className="py-2">{label(y)}</td>
+                  <td className="py-2 text-right tabular-nums">{pct(y.p_in_league)}</td>
+                  <td className="py-2 text-right tabular-nums">{pct(y.p_starter)}</td>
+                  {y.bpm ? <Cell t={y.bpm} sign /> : <td className="py-2 text-right text-muted">-</td>}
+                  {(['mpg', 'pts', 'reb', 'ast', 'stl', 'blk'] as const).map((k) => {
+                    const t = y[k]
+                    return t ? <Cell key={k} t={t} /> : <td key={k} className="py-2 text-right text-muted">-</td>
+                  })}
+                  <MoneyCell t={y.salary_usd} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
     </>
   )
 }

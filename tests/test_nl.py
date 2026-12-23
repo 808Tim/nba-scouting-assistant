@@ -140,6 +140,44 @@ def test_simulate_player_is_a_career_forecast():
     assert "year 1 chance to still play in the NBA" in labels
     assert "year 1 blocks per game, typical" in labels  # a defensive big: defensive stats, not points
     assert "year 1 points per game, typical" not in labels
+    assert "year 1 fair salary for the forecast play, typical (at today's cap)" in labels
+
+
+@pytest.mark.parametrize("q", ["What is Jalen Williams's fair salary in the next 5 years?",
+                               "How much will Jalen Williams earn over the coming seasons?",
+                               "Jalen Williams salary in 3 years", "Jalen Williams long-term outlook"])
+def test_baseline_future_questions_are_simulate(q):
+    assert baseline.parse_dict(q)["intent"] == "simulate"
+
+
+def test_baseline_two_years_stays_potential():
+    assert baseline.parse_dict("Jalen Williams in the next two years")["intent"] == "potential"
+    assert baseline.parse_dict("Is Jalen Williams overpaid?")["intent"] == "salary"
+
+
+def test_future_salary_answers_per_year():
+    r = Assistant(offline_client()).ask("What is Shai Gilgeous-Alexander's fair salary in the next 5 years?")
+    assert r["type"] == "answer" and r["intent"] == "simulate" and r["verified"], r.get("message")
+    labels = {f["label"] for f in r["facts"]}
+    assert all(f"year {y} fair salary for the forecast play, typical (at today's cap)" in labels for y in range(1, 6))
+    assert "fair salary" in r["answer"]
+
+
+def test_parser_prompt_sends_future_salary_to_simulate():
+    assert "also when it asks about his salary" in parser.SYSTEM  # the LLM read "next 5 years" as salary (now)
+
+
+def test_forecast_follows_specialty():
+    r = Assistant(offline_client()).ask("Career forecast for Nikola Jokic")  # two-way: both sides each year
+    labels = {f["label"] for f in r["facts"]}
+    assert r["verified"] and "year 1 points per game, typical" in labels and "year 1 defensive BPM, typical" in labels
+
+
+def test_forecast_years_without_stats():
+    # Bogdanovic, 34: in years 4-5 too few comparable players kept a regular role, so no stats there
+    r = Assistant(offline_client()).ask("Career forecast for Bogdan Bogdanovic")
+    assert r["type"] == "answer" and r["verified"], r.get("message")
+    assert "too few comparable players" in r["answer"]
 
 
 def test_simulate_past_age_40():
@@ -151,7 +189,32 @@ def test_simulate_past_age_40():
 def test_simulate_pick_has_no_verdict():
     r = Assistant(offline_client()).ask("What should we expect from the 20th pick?")
     assert r["type"] == "answer" and r["verified"] and "verdict" not in {f["label"] for f in r["facts"]}
-    assert "chance to be a starter in year 3" in {f["label"] for f in r["facts"]}
+    labels = {f["label"] for f in r["facts"]}
+    assert "chance to be a starter in year 3" in labels
+    assert "year 5 salary, typical (at today's cap)" in labels and "year 1 chance to play in the NBA" in labels
+
+
+def test_baseline_defense():
+    assert baseline.parse_dict("I need a defensive player under 25")["rank_by"] == "defense"
+    assert baseline.parse_dict("best rim protector")["rank_by"] == "defense"
+    assert baseline.parse_dict("best scorers under 25")["rank_by"] == "offense"
+    assert baseline.parse_dict("top offensive players")["rank_by"] == "offense"
+
+
+def test_defensive_search_answer():
+    r = Assistant(offline_client()).ask("I need a defensive player under 25")
+    assert r["type"] == "answer" and r["verified"]
+    labels = {f["label"] for f in r["facts"]}
+    assert any("defensive BPM" in l for l in labels) and any("blocks" in l for l in labels)
+    assert not any("points per game" in l for l in labels)
+
+
+def test_offensive_search_answer():
+    r = Assistant(offline_client()).ask("Who are the best scorers under 25?")
+    assert r["type"] == "answer" and r["verified"]
+    labels = {f["label"] for f in r["facts"]}
+    assert any("offensive BPM" in l for l in labels) and any("points per game" in l for l in labels)
+    assert not any("blocks" in l for l in labels)
 
 
 def test_session_context_kept():

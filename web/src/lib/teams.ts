@@ -1,6 +1,6 @@
-// One recognisable colour per team, for the Compare face-off backdrop (not for data marks).
-// Where a team's main colour is too dark to show on the arena background (navy, black),
-// its brightest official secondary colour is used instead.
+// One recognizable color per team, for the Compare face-off backdrop (not for data marks).
+// Where a team's main color is too dark to show on the arena background (navy, black),
+// its brightest official secondary color is used instead.
 const COLORS: Record<string, string> = {
   ATL: '#e03a3e', BOS: '#007a33', BKN: '#9ea2a6', CHA: '#00788c', CHI: '#ce1141',
   CLE: '#860038', DAL: '#0064b1', DEN: '#fec524', DET: '#c8102e', GSW: '#ffc72c',

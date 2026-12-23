@@ -58,7 +58,7 @@ const TONE = { good: 'var(--color-good)', bad: 'var(--color-bad)', none: 'var(--
 
 /**
  * A verdict as an indicator: a lamp carrying the glyph (tick, cross or dash, so the
- * state never rests on colour alone) and the words in scoreboard type.
+ * state never rests on color alone) and the words in scoreboard type.
  */
 export function Verdict({ ok, children, size = 'md', title }: {
   ok: boolean | null
