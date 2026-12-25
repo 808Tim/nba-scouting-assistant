@@ -8,9 +8,9 @@ CSCI3234 Machine Learning, final project (KBTU, 2026).
 
 | Team member | Role | Owns |
 |---|---|---|
-| Arseniy Kanshin | A: data and player models | data pipeline, features, M1, M2a, M2b, SHAP explanations, career forecast |
+| Arseniy Kanshin | A: player models | features, M1, M2a, M2b, SHAP explanations, career forecast |
 | Nursultan Kenzhegaliyev | B: money models | M3 salary model, M4 value index, P1 draft simulator, P2 contract check |
-| Timur Ivanov | C: product | natural-language layer, FastAPI service, web app, Docker, deployment |
+| Timur Ivanov | C: data and product | data collection and cleaning, natural-language layer, FastAPI service, web app, Docker, deployment |
 
 **Live demo:** https://nba-scouting.pages.dev · **API docs:** `/docs` on the API server
 
@@ -64,7 +64,7 @@ What did not work is reported as clearly as what did. Full tables, figures and l
 
 ```mermaid
 flowchart LR
-    subgraph Data["Data (role A)"]
+    subgraph Data["Data (role C), features (role A)"]
         S1[NBA Stats API] --> B[build_dataset]
         S2[Basketball-Reference<br/>Kaggle] --> B
         S3[Salaries & contracts<br/>Kaggle] --> B
